@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f766e">
+<title>在庫管理・発注アプリ v2</title>
+<style>
+  :root{
+    --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --sub:#64748b;
+    --line:#e2e8f0; --accent:#0f766e; --accent-d:#0b5c55;
+    --warn:#dc2626; --warn-bg:#fef2f2; --ok:#16a34a; --ok-bg:#f0fdf4;
+    --low-bg:#fffbeb; --low:#d97706; --unk:#94a3b8; --unk-bg:#f8fafc;
+    --pend:#1d4ed8; --pend-bg:#eff6ff;
+    --shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.04);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+    background:var(--bg); color:var(--ink); font-size:16px; line-height:1.5; padding-bottom:88px;}
+  header{position:sticky; top:0; z-index:20; background:var(--accent); color:#fff; padding:12px 16px;
+    display:flex; align-items:center; justify-content:space-between; gap:8px; box-shadow:0 2px 8px rgba(0,0,0,.12);}
+  header .title{font-size:17px; font-weight:700; display:flex; align-items:center; gap:8px;}
+  header .sync{font-size:11px; opacity:.9; display:flex; align-items:center; gap:4px;}
+  .dot{width:8px;height:8px;border-radius:50%;background:#94a3b8;display:inline-block;}
+  .dot.on{background:#4ade80;} .dot.local{background:#fbbf24;}
+  main{max-width:860px; margin:0 auto; padding:12px;}
+  .banner{border-radius:12px; padding:12px 14px; margin-bottom:10px; display:flex; align-items:center; gap:10px; font-weight:600; font-size:14px;}
+  .banner.warn{background:var(--warn-bg); border:1px solid #fecaca; color:var(--warn); cursor:pointer;}
+  .banner.ok{background:var(--ok-bg); border:1px solid #bbf7d0; color:var(--ok);}
+  .banner.info{background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; cursor:pointer; font-size:13px;}
+  .banner .n{background:currentColor; color:#fff; border-radius:999px; padding:1px 9px; font-size:13px;}
+  .banner.warn .n{background:var(--warn);} .banner.info .n{background:#1d4ed8;}
+  .banner .x{margin-left:auto;font-weight:700;cursor:pointer;padding:0 6px;font-size:16px;}
+  .controls{display:flex; gap:8px; margin-bottom:10px;}
+  .search{flex:1; position:relative;}
+  .search input{width:100%; padding:11px 12px 11px 36px; border:1px solid var(--line); border-radius:10px; font-size:15px; background:#fff;}
+  .search svg{position:absolute; left:10px; top:11px; opacity:.45;}
+  .toolrow{display:flex;gap:8px;margin-bottom:10px;}
+  .chips{display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; -webkit-overflow-scrolling:touch;}
+  .chip{white-space:nowrap; padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--sub); font-size:13px; font-weight:600; cursor:pointer;}
+  .chip.active{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .group-h{font-size:13px; font-weight:700; color:var(--sub); margin:14px 4px 6px;}
+  .item{background:var(--card); border:1px solid var(--line); border-left:4px solid var(--ok);
+    border-radius:12px; padding:12px; margin-bottom:8px; box-shadow:var(--shadow);}
+  .item.low{border-left-color:var(--low); background:var(--low-bg);}
+  .item.out{border-left-color:var(--warn); background:var(--warn-bg);}
+  .item.unknown{border-left-color:var(--unk); background:var(--unk-bg);}
+  .item .top{display:flex; justify-content:space-between; align-items:flex-start; gap:8px;}
+  .item .name{font-weight:700; font-size:16px;}
+  .item .meta{font-size:12px; color:var(--sub); margin-top:2px;}
+  .pendtag{display:inline-block;font-size:12px;color:var(--pend);font-weight:700;margin-top:6px;background:var(--pend-bg);border:1px solid #bfdbfe;border-radius:999px;padding:2px 10px;}
+  .badge{font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap;}
+  .badge.ok{background:#dcfce7; color:#15803d;} .badge.low{background:#fef3c7; color:#b45309;}
+  .badge.out{background:#fee2e2; color:#b91c1c;} .badge.unknown{background:#e2e8f0; color:#475569;}
+  .qtyrow{display:flex; align-items:center; gap:10px; margin-top:10px;}
+  .stepper{display:flex; align-items:center; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff;}
+  .stepper button{width:44px; height:44px; border:none; background:#fff; font-size:22px; font-weight:600; color:var(--accent); cursor:pointer;}
+  .stepper button:active{background:#f1f5f9;}
+  .stepper .qtyval{min-width:66px; text-align:center; font-size:18px; font-weight:700; border-left:1px solid var(--line); border-right:1px solid var(--line); height:44px; line-height:44px; padding:0 4px; cursor:pointer;}
+  .qtyrow .unit{font-size:14px; color:var(--sub);} .qtyrow .spacer{flex:1;}
+  .iconbtn{width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--sub);}
+  .iconbtn:active{background:#f1f5f9;}
+  .empty{text-align:center; color:var(--sub); padding:40px 16px; font-size:14px;}
+  .sup-block{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px;box-shadow:var(--shadow);}
+  .sup-block.pending{border-color:#bfdbfe;background:#f8fafc;}
+  .sup-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+  .sup-head .sname{font-weight:800;font-size:15px;}
+  .sup-actions{display:flex;gap:6px;flex-wrap:wrap;}
+  .order-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 4px;border-top:1px solid #f1f5f9;}
+  .order-item .oname{font-weight:600;font-size:14px;} .order-item .ocode{font-size:11px;color:var(--sub);}
+  .order-item .ostat{font-size:12px;color:var(--sub);margin-top:2px;}
+  .order-item .ostat b{color:var(--ink);} .order-item .ostat .cur-out{color:var(--warn);font-weight:700;}
+  .oqtybox{text-align:center;flex-shrink:0;}
+  .oqtybox .olab{font-size:10px;color:var(--sub);}
+  .oqtyinput{width:64px;height:42px;text-align:center;font-size:18px;font-weight:800;color:var(--accent);border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 2px;}
+  .order-text{width:100%;min-height:120px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace;background:#f8fafc;margin-top:8px;}
+  .btn{padding:11px 14px;border-radius:10px;border:none;font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;}
+  .btn.primary{background:var(--accent);color:#fff;} .btn.primary:active{background:var(--accent-d);}
+  .btn.blue{background:var(--pend);color:#fff;}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);}
+  .btn.danger{background:#fff;color:var(--warn);border:1px solid #fecaca;}
+  .btn.sm{padding:8px 12px;font-size:13px;} .btn.block{width:100%;}
+  nav{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:6px 4px 8px;box-shadow:0 -2px 8px rgba(0,0,0,.04);}
+  nav button{flex:1;background:none;border:none;padding:6px 2px;cursor:pointer;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;position:relative;}
+  nav button.active{color:var(--accent);}
+  nav .navbadge{position:absolute;top:0;right:22%;background:var(--warn);color:#fff;font-size:10px;font-weight:700;border-radius:999px;padding:0 5px;min-width:16px;}
+  .fab{position:fixed;right:16px;bottom:84px;z-index:21;width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;border:none;font-size:30px;box-shadow:0 4px 14px rgba(15,118,110,.45);cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:30;display:none;align-items:flex-end;justify-content:center;}
+  .overlay.show{display:flex;}
+  .sheet{background:#fff;width:100%;max-width:860px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow-y:auto;animation:up .2s ease;}
+  @keyframes up{from{transform:translateY(30px);opacity:.5;}to{transform:translateY(0);opacity:1;}}
+  @media(min-width:600px){.overlay{align-items:center;}.sheet{border-radius:18px;}}
+  .sheet h2{margin:0 0 14px;font-size:18px;}
+  .field{margin-bottom:12px;} .field label{display:block;font-size:13px;font-weight:600;color:var(--sub);margin-bottom:5px;}
+  .field input,.field select,.field textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-size:16px;background:#fff;}
+  .row2{display:flex;gap:10px;} .row2 .field{flex:1;}
+  .hint{font-size:12px;color:var(--sub);margin-top:4px;line-height:1.5;}
+  .sheet .actions{display:flex;gap:10px;margin-top:8px;} .sheet .actions .btn{flex:1;}
+  .settings-sec{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;}
+  .settings-sec h3{margin:0 0 6px;font-size:15px;} .settings-sec p{margin:0 0 10px;font-size:13px;color:var(--sub);line-height:1.6;}
+  .sup-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #f1f5f9;}
+  .catrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #f1f5f9;font-size:14px;}
+  .daychips{display:flex;gap:6px;flex-wrap:wrap;}
+  .daychip{width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--sub);font-weight:700;cursor:pointer;font-size:15px;}
+  .daychip.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .usegrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+  @media(min-width:600px){.usegrid{grid-template-columns:repeat(3,1fr);}}
+  .usebtn{border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:12px;background:#fff;padding:12px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;box-shadow:var(--shadow);min-height:88px;font-family:inherit;}
+  .usebtn:active{transform:scale(.97);}
+  .usebtn.low{border-left-color:var(--low);background:var(--low-bg);}
+  .usebtn.out{border-left-color:var(--warn);background:var(--warn-bg);}
+  .usebtn.unknown{border-left-color:var(--unk);background:var(--unk-bg);}
+  .usebtn .un{font-weight:700;font-size:14px;line-height:1.35;color:var(--ink);}
+  .usebtn .ur{font-size:13px;font-weight:800;color:var(--accent);}
+  .usebtn.out .ur{color:var(--warn);}
+  .usebtn.unknown .ur{color:var(--unk);}
+  .usebtn .uh{font-size:10px;color:var(--sub);}
+  .undorow{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:600;}
+  .cutoff{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eff6ff;color:#1d4ed8;white-space:nowrap;}
+  .cutoff.today{background:var(--warn);color:#fff;} .cutoff.tomorrow{background:#fef3c7;color:#b45309;}
+  .toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center;}
+  .toast.show{opacity:.95;}
+  details summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--accent);}
+  code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:12px;}
+  .tanaName{font-size:20px;font-weight:800;margin:2px 0;}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">🍱 在庫管理・発注</div>
+  <div class="sync"><span class="dot local" id="syncDot"></span><span id="syncLabel">この端末に保存</span></div>
+</header>
+<main>
+  <!-- ============ 在庫ビュー ============ -->
+  <section id="view-stock">
+    <div id="a2hsBanner" style="display:none"></div>
+    <div id="backupBanner" style="display:none"></div>
+    <div id="cutoffBanner" style="display:none"></div>
+    <div id="alertBanner"></div>
+    <div id="unknownBanner" style="display:none"></div>
+    <div class="toolrow">
+      <button class="btn ghost sm" style="flex:1" data-act="tana-all">📋 棚卸し（全品目）</button>
+      <button class="btn ghost sm" style="flex:1" data-act="tana-unknown">未入力だけ数える</button>
+    </div>
+    <div class="controls">
+      <div class="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+        <input type="search" id="searchInput" placeholder="品名・商品CDで検索…" autocomplete="off">
+      </div>
+    </div>
+    <div class="chips" id="catChips"></div>
+    <div id="stockList"></div>
+  </section>
+  <!-- ============ クイック使用ビュー ============ -->
+  <section id="view-use" style="display:none;">
+    <div class="banner info" style="cursor:default;font-size:12px;">使った時にタップすると在庫から引かれ、記録が残ります。よく使う品目ほど上に並びます。</div>
+    <div id="useUndoRow" class="undorow" style="display:none;"></div>
+    <div class="controls">
+      <div class="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+        <input type="search" id="useSearch" placeholder="品名で検索…" autocomplete="off">
+      </div>
+    </div>
+    <div class="usegrid" id="useGrid"></div>
+  </section>
+  <!-- ============ 発注ビュー ============ -->
+  <section id="view-order" style="display:none;">
+    <div id="orderPending"></div>
+    <div id="orderSummary"></div>
+    <div id="orderList"></div>
+  </section>
+  <!-- ============ 設定ビュー ============ -->
+  <section id="view-settings" style="display:none;">
+    <div class="settings-sec">
+      <h3>仕入先と発注方法</h3>
+      <p>仕入先ごとにFAX番号・WEB注文リンク・納品曜日を登録すると、発注画面から直接使えます。</p>
+      <div id="supList"></div>
+      <button class="btn ghost block" style="margin-top:10px" id="addSupBtn">＋ 仕入先を追加</button>
+    </div>
+    <div class="settings-sec">
+      <h3>データのバックアップ</h3>
+      <p>在庫・仕入先・発注履歴をファイルに保存できます。<b>週1回の書き出しをおすすめします</b>（スマホのブラウザデータは自動削除されることがあります）。</p>
+      <div style="display:flex;gap:8px;">
+        <button class="btn ghost" style="flex:1" id="exportBtn">⬇ 書き出し</button>
+        <button class="btn ghost" style="flex:1" id="importBtn">⬆ 読み込み</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json" style="display:none">
+      <p style="margin:10px 0 0;">最終バックアップ: <b id="lastBackup">未実施</b></p>
+    </div>
+    <div class="settings-sec">
+      <h3>使用ログ</h3>
+      <p>使用画面や−ボタンで引いた記録が自動で残ります。消費ペースの目安として発注画面にも表示されます。</p>
+      <div id="useList"></div>
+    </div>
+    <div class="settings-sec">
+      <h3>発注履歴</h3>
+      <p>「発注済みにする」を押した内容が自動で残ります（最新50件）。</p>
+      <div id="histList"></div>
+    </div>
+    <div class="settings-sec">
+      <h3>カテゴリの管理</h3>
+      <p>使用中のカテゴリは削除できません。</p>
+      <div id="catList"></div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <input id="newCatName" placeholder="新しいカテゴリ名" style="flex:1;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;">
+        <button class="btn ghost" data-act="addcat">追加</button>
+      </div>
+    </div>
+    <div class="settings-sec">
+      <h3>複数スタッフで共有（任意）</h3>
+      <p>初期状態はこの端末だけに保存されます。Firebaseの設定を貼ると全員が同じ在庫をリアルタイム共有できます。品目ごとに同期するため、複数人が同時に操作しても上書き事故が起きにくい方式です。</p>
+      <details>
+        <summary>設定方法を見る（約15分・無料）</summary>
+        <div class="hint" style="margin-top:8px;">
+          1. <code>console.firebase.google.com</code> でプロジェクト作成<br>
+          2. 「Realtime Database」を作成（テストモードで開始）<br>
+          3. プロジェクト設定 → マイアプリ で「ウェブアプリ」を追加<br>
+          4. <code>firebaseConfig</code> の <code>{ }</code> の中身をコピーして下に貼付<br>
+          5. 「共有を有効化」を押す<br>
+          <b style="color:var(--warn)">⚠ 重要:</b> テストモードのDBはURLを知っていれば誰でも読み書きできます。本運用ではデータベースのルールで認証を設定してください（テストモードは30日で書込不可になります）。
+        </div>
+      </details>
+      <div class="field" style="margin-top:12px;">
+        <label>firebaseConfig（{ } の中身を貼り付け）</label>
+        <textarea id="fbConfig" rows="6" placeholder='apiKey: "...", databaseURL: "https://xxx.firebaseio.com", ...' style="font-size:13px;font-family:ui-monospace,monospace;"></textarea>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn primary" style="flex:1" id="fbOnBtn">🔗 共有を有効化</button>
+        <button class="btn ghost" id="fbOffBtn">解除</button>
+      </div>
+      <div class="hint" id="fbStatus" style="margin-top:8px;"></div>
+    </div>
+    <div class="settings-sec">
+      <h3>2台目のスマホを追加（共有コード）</h3>
+      <p>Firebaseの設定は<b>1台目だけ</b>でOKです。<br>
+      ① 1台目で上の「共有を有効化」を済ませる → 「共有コードを発行」<br>
+      ② コードをLINEなどで相手に送る<br>
+      ③ 2台目はコードを下に貼り付けて「参加」→ 同じ在庫がリアルタイムで見えます</p>
+      <button class="btn primary block" id="shareCodeBtn">🔑 共有コードを発行（コピー）</button>
+      <div class="field" style="margin-top:12px;">
+        <label>受け取った共有コードを貼り付け</label>
+        <input id="joinCode" placeholder="ZAIKO1.…" autocomplete="off">
+      </div>
+      <button class="btn ghost block" id="joinBtn">📲 このスマホで参加</button>
+    </div>
+    <div class="settings-sec">
+      <h3>その他</h3>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn ghost" id="restoreBtn">初期リスト（タカビシ・高知食糧・HAMAYA）を復元</button>
+        <button class="btn danger" id="clearBtn">全データを削除</button>
+      </div>
+      <p style="margin-top:10px;">品目数: <b id="itemCount">0</b> ／ 残数未入力: <b id="unkCount">0</b> ／ 最終更新: <span id="lastUpdate">—</span></p>
+    </div>
+    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v2.1</p>
+  </section>
+</main>
+<button class="fab" id="fab">＋</button>
+<nav>
+  <button id="nav-stock" class="active" data-act="view" data-view="stock">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>在庫
+  </button>
+  <button id="nav-use" data-act="view" data-view="use">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg>使用
+  </button>
+  <button id="nav-order" data-act="view" data-view="order">
+    <span class="navbadge" id="navBadge" style="display:none;">0</span>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>発注
+  </button>
+  <button id="nav-settings" data-act="view" data-view="settings">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定
+  </button>
+</nav>
+
+<!-- ============ 品目フォーム ============ -->
+<div class="overlay" id="formOverlay">
+  <div class="sheet">
+    <h2 id="formTitle">品目を追加</h2>
+    <input type="hidden" id="f-id">
+    <div class="field">
+      <label>品名 <span style="color:var(--warn)">*</span></label>
+      <input id="f-name" placeholder="例：冷凍ほうれん草" autocomplete="off">
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>カテゴリ</label>
+        <select id="f-category"></select>
+      </div>
+      <div class="field">
+        <label>仕入先</label>
+        <input id="f-supplier" list="suppliers" placeholder="例：タカビシ食品" autocomplete="off">
+        <datalist id="suppliers"></datalist>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>現在の在庫数</label>
+        <input id="f-quantity" type="number" inputmode="decimal" min="0" step="any" placeholder="未計測なら空欄">
+        <div class="hint">空欄＝未計測（発注判定に含めません）</div>
+      </div>
+      <div class="field">
+        <label>単位</label>
+        <input id="f-unit" list="units" placeholder="袋" autocomplete="off">
+        <datalist id="units"><option value="袋"><option value="kg"><option value="g"><option value="本"><option value="個"><option value="箱"><option value="ケース"><option value="パック"><option value="切"><option value="PC"><option value="P"><option value="L"><option value="ml"><option value="缶"></datalist>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>最低在庫（発注点）</label>
+        <input id="f-min" type="number" inputmode="decimal" min="0" step="any" placeholder="例：3">
+        <div class="hint">これを下回ると発注リストへ</div>
+      </div>
+      <div class="field">
+        <label>発注ロット（任意）</label>
+        <input id="f-order" type="number" inputmode="decimal" min="0" step="any" placeholder="1回の発注量">
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>商品CD（任意）</label>
+        <input id="f-code" placeholder="例：001502" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>±ボタンの刻み（任意）</label>
+        <input id="f-step" type="number" inputmode="decimal" min="0" step="any" placeholder="1">
+        <div class="hint">例：0.5 → ±0.5ずつ増減</div>
+      </div>
+    </div>
+    <div class="field">
+      <label>メモ（任意）</label>
+      <input id="f-note" placeholder="規格など" autocomplete="off">
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="formCancelBtn">キャンセル</button>
+      <button class="btn primary" id="formSaveBtn">保存</button>
+    </div>
+    <button class="btn danger block" id="deleteBtn" style="margin-top:10px;display:none;">この品目を削除</button>
+  </div>
+</div>
+
+<!-- ============ 仕入先フォーム ============ -->
+<div class="overlay" id="supOverlay">
+  <div class="sheet">
+    <h2 id="supTitle">仕入先を追加</h2>
+    <input type="hidden" id="s-orig">
+    <div class="field"><label>仕入先名 <span style="color:var(--warn)">*</span></label><input id="s-name" placeholder="例：タカビシ食品" autocomplete="off"></div>
+    <div class="field"><label>WEB注文URL（任意）</label><input id="s-web" placeholder="https://…" autocomplete="off"></div>
+    <div class="row2">
+      <div class="field"><label>FAX番号（任意）</label><input id="s-fax" inputmode="tel" placeholder="05037373887" autocomplete="off"></div>
+      <div class="field"><label>TEL（任意）</label><input id="s-tel" inputmode="tel" placeholder="0888…" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label>納品曜日（任意・複数可）</label>
+      <div id="s-days" class="daychips"></div>
+    </div>
+    <div class="field">
+      <label>注文締切（納品の何日前）</label>
+      <input id="s-lead" type="number" inputmode="numeric" min="0" step="1" placeholder="1（＝前日まで）">
+      <div class="hint">例：火・金納品＋「1」で、締切は月・木になります</div>
+    </div>
+    <div class="field"><label>メモ（任意）</label><input id="s-note" placeholder="担当者など" autocomplete="off"></div>
+    <div class="actions">
+      <button class="btn ghost" id="supCancelBtn">キャンセル</button>
+      <button class="btn primary" id="supSaveBtn">保存</button>
+    </div>
+    <button class="btn danger block" id="supDeleteBtn" style="margin-top:10px;display:none;">この仕入先を削除</button>
+  </div>
+</div>
+
+<!-- ============ 在庫数の入力シート ============ -->
+<div class="overlay" id="qtyOverlay">
+  <div class="sheet">
+    <h2 id="q-name" style="margin-bottom:4px;"></h2>
+    <div class="hint" id="q-meta"></div>
+    <div class="field" style="margin-top:12px;">
+      <label>在庫数</label>
+      <input id="q-input" type="number" inputmode="decimal" min="0" step="any" placeholder="空欄=未計測">
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="q-unset">未計測にする</button>
+      <button class="btn ghost" id="q-cancel">キャンセル</button>
+      <button class="btn primary" id="q-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 棚卸しモード ============ -->
+<div class="overlay" id="tanaOverlay">
+  <div class="sheet">
+    <h2 style="margin-bottom:6px;">📋 棚卸し <span id="t-prog" style="font-size:14px;color:var(--sub);font-weight:600;"></span></h2>
+    <div class="tanaName" id="t-name"></div>
+    <div class="hint" id="t-meta"></div>
+    <div class="field" style="margin-top:12px;">
+      <label>数えた在庫数（空欄で保存＝未計測）</label>
+      <input id="t-input" type="number" inputmode="decimal" min="0" step="any">
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="t-prev">← 前へ</button>
+      <button class="btn ghost" id="t-skip">スキップ</button>
+      <button class="btn primary" id="t-next">保存して次へ</button>
+    </div>
+    <button class="btn ghost block" style="margin-top:10px;" id="t-close">終了する</button>
+  </div>
+</div>
+
+<!-- ============ 発注履歴シート ============ -->
+<div class="overlay" id="histOverlay">
+  <div class="sheet">
+    <h2 id="h-title"></h2>
+    <textarea class="order-text" id="h-text" readonly style="min-height:200px;"></textarea>
+    <div class="actions">
+      <button class="btn ghost" id="h-close">閉じる</button>
+      <button class="btn primary" id="h-copy">📋 コピー</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 確認ダイアログ ============ -->
+<div class="overlay" id="confirmOverlay">
+  <div class="sheet">
+    <h2 id="c-title">確認</h2>
+    <p id="c-msg" style="font-size:14px;line-height:1.8;margin:0 0 14px;white-space:pre-line;"></p>
+    <div class="actions">
+      <button class="btn ghost" id="c-cancel">キャンセル</button>
+      <button class="btn primary" id="c-ok">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================================================================
+   在庫管理・発注アプリ v2.0
+   v1からの主な変更点:
+   - 棚卸しモード（1品ずつ順に数える／未入力のみモード）
+   - 発注済み(入荷待ち)の記録と、納品時のワンタップ入荷登録
+   - 発注履歴の自動保存（最新50件）
+   - 発注数の編集が画面を離れても消えない
+   - バックアップ7日リマインド＋iPhone「ホーム画面に追加」案内
+   - prompt/confirm を全てシートUIに置き換え
+   - onclick文字列埋め込みを廃止（特殊文字を含む名前でも壊れない）
+   - Firebase共有を品目単位の同期に変更（同時編集の上書き事故を防止）
+   - カテゴリの追加・削除、±ボタンの刻み設定
+   ================================================================ */
+
+/* ============ 初期データ（2026-07-13時点の実リスト） ============ */
+const INIT = {
+  suppliers: {
+    "タカビシ食品": {"fax":"05037373887","web":"https://once-store.xorder.jp/home?order_sheet_disposable_hash=2f11edaed4aff9e57e0de4000fbcae3610c28f486740e29dc057f524445b57cd","tel":"0888835212","note":"クロスオーダー（FAXまたはWEB注文）","deliveryDays":[2,5],"leadDays":1},
+    "高知食糧株式会社": {"fax":"05037374076","web":"","tel":"0888405000","note":"担当:野中大輔／前日注文・配達日指定なし（クロスオーダー）","deliveryDays":[],"leadDays":1},
+    "HAMAYA": {"fax":"","web":"","tel":"","note":"木曜発注・金曜納品／FAX番号は要登録","deliveryDays":[5],"leadDays":1}
+  },
+  items: [
+    {"id":"tb001502","code":"001502","name":"レンコンスライス M 500g","category":"冷凍野菜","unit":"袋","minStock":5,"quantity":null,"orderQty":0,"lastOrderQty":3,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001455","code":"001455","name":"笹がきごぼう 1kg","category":"冷凍野菜","unit":"袋","minStock":1,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001467","code":"001467","name":"千切ごぼう 1kg","category":"冷凍野菜","unit":"袋","minStock":3,"quantity":null,"orderQty":0,"lastOrderQty":3,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001192","code":"001192","name":"むき枝豆 500g","category":"冷凍野菜","unit":"袋","minStock":3,"quantity":null,"orderQty":0,"lastOrderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000115","code":"000115","name":"(神)オクラカット 500g","category":"冷凍野菜","unit":"袋","minStock":3,"quantity":null,"orderQty":0,"lastOrderQty":4,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001158","code":"001158","name":"きぬさや 500g","category":"冷凍野菜","unit":"袋","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001428","code":"001428","name":"OKI.インゲン S 500g","category":"冷凍野菜","unit":"袋","minStock":4,"quantity":null,"orderQty":0,"lastOrderQty":4,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001489","code":"001489","name":"ブロッコリー(IQF) 500g","category":"冷凍野菜","unit":"袋","minStock":5,"quantity":null,"orderQty":0,"lastOrderQty":6,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001452","code":"001452","name":"京都興産.小松菜(カット)BOF 500g","category":"冷凍野菜","unit":"袋","minStock":4,"quantity":null,"orderQty":0,"lastOrderQty":4,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001493","code":"001493","name":"oki.ほうれん草(カット) 1kg","category":"冷凍野菜","unit":"袋","minStock":3,"quantity":null,"orderQty":0,"lastOrderQty":5,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001473","code":"001473","name":"京都興産.チンゲン菜カット 500g","category":"冷凍野菜","unit":"袋","minStock":4,"quantity":null,"orderQty":0,"lastOrderQty":5,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb002528","code":"002528","name":"かぼちゃ(中国) 500g","category":"冷凍野菜","unit":"袋","minStock":5,"quantity":null,"orderQty":0,"lastOrderQty":5,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001457","code":"001457","name":"里いも S 500g","category":"冷凍野菜","unit":"袋","minStock":5,"quantity":null,"orderQty":0,"lastOrderQty":6,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000538","code":"000538","name":"神栄.千切りにんじん BOF 1kg","category":"冷凍野菜","unit":"袋","minStock":3,"quantity":null,"orderQty":0,"lastOrderQty":4,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001134","code":"001134","name":"神栄.乱切り人参 500g","category":"冷凍野菜","unit":"袋","minStock":2,"quantity":null,"orderQty":0,"lastOrderQty":2,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000950","code":"000950","name":"京都興産.じゃがいも乱切 1kg","category":"冷凍野菜","unit":"袋","minStock":5,"quantity":null,"orderQty":0,"lastOrderQty":4,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000587","code":"000587","name":"神栄.人参銀杏切り 500g","category":"冷凍野菜","unit":"PC","minStock":4,"quantity":null,"orderQty":0,"lastOrderQty":6,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000589","code":"000589","name":"神栄.大根銀杏切り IQF 500g","category":"冷凍野菜","unit":"PC","minStock":3,"quantity":null,"orderQty":0,"lastOrderQty":3,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000603","code":"000603","name":"ノースイ.えのきカット 500g","category":"冷凍野菜","unit":"袋","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000738","code":"000738","name":"ノースイ.きのこミックス 500g","category":"冷凍野菜","unit":"袋","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb004364","code":"004364","name":"神栄.三色ピーマンスライス IQF 500g","category":"冷凍野菜","unit":"袋","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000328","code":"000328","name":"OKI.シャトーキャロット 500g","category":"冷凍野菜","unit":"袋","minStock":1,"quantity":null,"orderQty":0,"lastOrderQty":1,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb004545","code":"004545","name":"スーパースイートホールコーン 1k","category":"冷凍野菜","unit":"袋","minStock":3,"quantity":null,"orderQty":0,"lastOrderQty":3,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001498","code":"001498","name":"ミックスベジタブル 1k","category":"冷凍野菜","unit":"袋","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000311","code":"000311","name":"かに屋がつくったカニクリームコロッケ 40g 20個入","category":"その他","unit":"個","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb004307","code":"004307","name":"富士.真アジフライ 60g 50個入","category":"その他","unit":"個","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001435","code":"001435","name":"TO.白身魚フライ 60g×10個入","category":"その他","unit":"袋","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000047","code":"000047","name":"ベスト.ハンバーグヴィアンドN 60g×20個入","category":"その他","unit":"袋","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"1個真空","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001534","code":"001534","name":"N.(新)高級春巻 55g 20入","category":"その他","unit":"個","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb003697","code":"003697","name":"E調理ジューシー肉シューマイ 15個入(240g)","category":"その他","unit":"パック","minStock":null,"quantity":null,"orderQty":0,"lastOrderQty":9,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb004472","code":"004472","name":"大冷.ごちそうミートボール 1kg","category":"その他","unit":"袋","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001759","code":"001759","name":"T.さっくりメンチカツ 80g 10個入","category":"その他","unit":"個","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000910","code":"000910","name":"牛豚焼上げハンバーグ 110g 10個入","category":"その他","unit":"個","minStock":null,"quantity":null,"orderQty":0,"lastOrderQty":3,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb001037","code":"001037","name":"TO.骨無し切身 秋鮭 60g×10切入","category":"冷凍魚","unit":"切","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb004973","code":"004973","name":"大冷.楽らく調味骨なしさば(生)味噌煮","category":"冷凍魚","unit":"パック","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tb000714","code":"000714","name":"神.サバ切身(骨無)真空パック 60g 10切入","category":"冷凍魚","unit":"切","minStock":null,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tbhw01","code":"","name":"玉ねぎみじん切り","category":"冷凍野菜","unit":"","minStock":2,"quantity":null,"orderQty":0,"lastOrderQty":1,"supplier":"タカビシ食品","note":"手書き追加","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tbhw02","code":"","name":"青ねぎカット(小口)","category":"冷凍野菜","unit":"","minStock":2,"quantity":null,"orderQty":0,"lastOrderQty":2,"supplier":"タカビシ食品","note":"手書き追加","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tbhw03","code":"","name":"グリーンピース","category":"冷凍野菜","unit":"","minStock":2,"quantity":null,"orderQty":0,"lastOrderQty":3,"supplier":"タカビシ食品","note":"手書き追加","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tbhw04","code":"","name":"スナップえんどう","category":"冷凍野菜","unit":"","minStock":3,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"手書き追加","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tbhw05","code":"","name":"花型にんじん","category":"冷凍野菜","unit":"","minStock":1,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"手書き追加","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tbhw06","code":"","name":"大根おろし","category":"冷凍野菜","unit":"","minStock":1,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"手書き追加","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tbhw07","code":"","name":"アスパラ","category":"冷凍野菜","unit":"","minStock":1,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"手書き追加","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"tbhw08","code":"","name":"ねばとろオクラ","category":"冷凍野菜","unit":"","minStock":1,"quantity":null,"orderQty":0,"supplier":"タカビシ食品","note":"手書き追加","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"kc782904","code":"782904","name":"国産鶏もも肉 2kg","category":"その他","unit":"個","minStock":10,"quantity":null,"orderQty":0,"lastOrderQty":8,"supplier":"高知食糧株式会社","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"kc792888","code":"792888","name":"冷凍鶏むね肉(国産) 2kg","category":"その他","unit":"","minStock":2,"quantity":null,"orderQty":0,"supplier":"高知食糧株式会社","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"kc1430106","code":"1430106","name":"国産プロ精米BG S-KM 10kg","category":"その他","unit":"袋","minStock":4,"quantity":null,"orderQty":0,"lastOrderQty":2,"supplier":"高知食糧株式会社","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm01","code":"","name":"濃口しょうゆ","category":"調味料","unit":"本","minStock":4,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm02","code":"","name":"薄口しょうゆ","category":"調味料","unit":"本","minStock":4,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm03","code":"","name":"めんつゆ","category":"調味料","unit":"本","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm04","code":"","name":"焼肉のタレ","category":"調味料","unit":"本","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm05","code":"","name":"酢","category":"調味料","unit":"本","minStock":2,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm06","code":"","name":"ケチャップ","category":"調味料","unit":"本","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm07","code":"","name":"ウスターソース","category":"調味料","unit":"本","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm08","code":"","name":"マヨネーズ","category":"調味料","unit":"本","minStock":2,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm09","code":"","name":"おろしにんにく","category":"調味料","unit":"本","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm10","code":"","name":"おろししょうが","category":"調味料","unit":"本","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm11","code":"","name":"上白糖","category":"調味料","unit":"袋","minStock":3,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm12","code":"","name":"三温糖","category":"調味料","unit":"袋","minStock":3,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm13","code":"","name":"ツナフレーク","category":"その他","unit":"袋","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm14","code":"","name":"いりごま","category":"調味料","unit":"袋","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm15","code":"","name":"片栗粉","category":"調味料","unit":"袋","minStock":8,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm16","code":"","name":"みりん","category":"調味料","unit":"本","minStock":5,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm17","code":"","name":"箸(袋入り)","category":"その他","unit":"P","minStock":5,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm18","code":"","name":"箸(裸)","category":"その他","unit":"P","minStock":5,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm19","code":"","name":"ほんだし","category":"調味料","unit":"袋","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm20","code":"","name":"バター","category":"その他","unit":"個","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm21","code":"","name":"パセリ","category":"調味料","unit":"袋","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm22","code":"","name":"がらあじ","category":"調味料","unit":"袋","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"品名要確認","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm23","code":"","name":"タルタル","category":"その他","unit":"個","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"","updatedAt":"2026-07-13T00:00:00.000Z"},
+    {"id":"hm24","code":"","name":"ポ◯リー(要確認)","category":"その他","unit":"個","minStock":1,"quantity":null,"orderQty":0,"supplier":"HAMAYA","note":"品名要確認","updatedAt":"2026-07-13T00:00:00.000Z"}
+  ]
+};
+
+/* ============ 保存キー・状態 ============ */
+const LS_KEY='bento_zaiko_v2_items', LS_SUP='bento_zaiko_v2_sup', LS_FB='bento_zaiko_fbconfig',
+      LS_HIST='bento_zaiko_v2_hist', LS_CATS='bento_zaiko_v2_cats', LS_META='bento_zaiko_v2_meta',
+      LS_USE='bento_zaiko_v2_use',
+      LS_KEY_V1='bento_zaiko_v1', LS_SUP_V1='bento_zaiko_sup_v1';
+let items=[];        // {id,code,name,category,unit,minStock,quantity(null=未計測),orderQty,lastOrderQty,step,supplier,note,pending:{qty,date}|null,updatedAt}
+let suppliers={};    // { name:{web,fax,tel,note,deliveryDays,leadDays} }
+let histLog=[];      // [{date,supplier,text}]
+let useLog=[];       // 使用ログ [{id,itemId,name,qty,unit,date}]
+let lastUse=null;    // 直前の使用（取り消し用）
+let cats=['冷凍野菜','冷凍魚','調味料','その他'];
+let meta={};         // {lastBackupAt,a2hsDismissed}
+let fbApp=null,fbDb=null,fbItemsRef=null,fbSupRef=null,fbUseRef=null,sharing=false;
+let activeCat='すべて', search='', useSearch='';
+let orderEdits={};   // {itemId: 注文数} 発注確定まで保持（画面を離れても消えない）
+let orderGroupsArr=[];
+
+/* ============ 汎用 ============ */
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+function now(){return new Date().toISOString();}
+function isUnset(v){return v===null||v===undefined||v==='';}
+function num(v){const n=parseFloat(v);return isNaN(n)?0:Math.round(n*100)/100;}
+function fmt(n){if(isUnset(n))return'—';n=Number(n)||0;return Number.isInteger(n)?n:n.toFixed(2).replace(/\.?0+$/,'');}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function clean(o){return JSON.parse(JSON.stringify(o));}
+function shortDate(iso){const d=new Date(iso);return (d.getMonth()+1)+'/'+d.getDate();}
+let toastT;
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2000);}
+function $(id){return document.getElementById(id);}
+
+/* ============ 確認ダイアログ（confirmの置き換え） ============ */
+let confirmCb=null;
+function askConfirm(msg,cb,okLabel){
+  $('c-msg').textContent=msg; confirmCb=cb;
+  $('c-ok').textContent=okLabel||'OK';
+  $('confirmOverlay').classList.add('show');
+}
+function closeConfirm(){$('confirmOverlay').classList.remove('show');confirmCb=null;}
+
+/* ============ 読み込み・保存 ============ */
+function loadAll(){
+  try{cats=JSON.parse(localStorage.getItem(LS_CATS))||cats;}catch(e){}
+  try{meta=JSON.parse(localStorage.getItem(LS_META))||{};}catch(e){meta={};}
+  try{histLog=JSON.parse(localStorage.getItem(LS_HIST))||[];}catch(e){histLog=[];}
+  try{useLog=JSON.parse(localStorage.getItem(LS_USE))||[];}catch(e){useLog=[];}
+  const rawI=localStorage.getItem(LS_KEY), rawS=localStorage.getItem(LS_SUP);
+  if(rawI!==null){
+    try{items=JSON.parse(rawI)||[];}catch(e){items=[];}
+    try{suppliers=JSON.parse(rawS)||{};}catch(e){suppliers={};}
+  }else if(localStorage.getItem(LS_KEY_V1)!==null){
+    /* 旧バージョンからの引き継ぎ */
+    try{items=JSON.parse(localStorage.getItem(LS_KEY_V1))||[];}catch(e){items=[];}
+    try{suppliers=JSON.parse(localStorage.getItem(LS_SUP_V1))||{};}catch(e){suppliers={};}
+    persist();
+  }else{
+    /* 初回起動：実データを投入 */
+    items=clean(INIT.items); suppliers=clean(INIT.suppliers); persist();
+  }
+}
+function persist(){
+  localStorage.setItem(LS_KEY,JSON.stringify(items));
+  localStorage.setItem(LS_SUP,JSON.stringify(suppliers));
+}
+function saveHist(){histLog=histLog.slice(0,50);localStorage.setItem(LS_HIST,JSON.stringify(histLog));}
+function saveUse(){useLog=useLog.slice(0,1000);localStorage.setItem(LS_USE,JSON.stringify(useLog));}
+function saveCats(){localStorage.setItem(LS_CATS,JSON.stringify(cats));}
+function saveMeta(){localStorage.setItem(LS_META,JSON.stringify(meta));}
+function saveLocal(){persist();render();}
+
+/* ============ Firebase 共有（品目単位で同期） ============ */
+function pushItemFb(it){if(sharing&&fbItemsRef)fbItemsRef.child(it.id).set(clean(it));}
+function removeItemFb(id){if(sharing&&fbItemsRef)fbItemsRef.child(id).remove();}
+function pushAllItemsFb(){if(!sharing||!fbItemsRef)return;const o={};items.forEach(i=>{if(i&&i.id)o[i.id]=i;});fbItemsRef.set(clean(o));}
+function pushSupFb(){if(sharing&&fbSupRef)fbSupRef.set(clean(suppliers));}
+function pushUseFb(entry){if(sharing&&fbUseRef)fbUseRef.child(entry.id).set(clean(entry));}
+function removeUseFb(id){if(sharing&&fbUseRef)fbUseRef.child(id).remove();}
+function pushAllUseFb(){if(!sharing||!fbUseRef)return;const o={};useLog.forEach(u=>{if(u&&u.id)o[u.id]=u;});fbUseRef.set(clean(o));}
+function parseConfig(raw){
+  raw=(raw||'').trim(); if(!raw)return null;
+  try{
+    if(!raw.startsWith('{'))raw='{'+raw+'}';
+    let j=raw.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*}/g,'}');
+    return JSON.parse(j);
+  }catch(e){return null;}
+}
+function loadFbScripts(){
+  return new Promise((res,rej)=>{
+    if(window.firebase&&firebase.database)return res();
+    const a=document.createElement('script');
+    a.src='https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js';
+    a.onload=()=>{const b=document.createElement('script');b.src='https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js';b.onload=res;b.onerror=rej;document.head.appendChild(b);};
+    a.onerror=rej; document.head.appendChild(a);
+  });
+}
+async function startSharing(cfg){
+  await loadFbScripts();
+  if(fbApp){try{fbApp.delete();}catch(e){}}
+  fbApp=firebase.initializeApp(cfg,'z'+Date.now());
+  fbDb=firebase.database(fbApp);
+  fbItemsRef=fbDb.ref('inventory'); fbSupRef=fbDb.ref('suppliers');
+  fbItemsRef.on('value',s=>{
+    const v=s.val();
+    if(v){
+      const wasArray=Array.isArray(v);
+      items=(wasArray?v.filter(Boolean):Object.values(v));
+      localStorage.setItem(LS_KEY,JSON.stringify(items));
+      render();
+      if(wasArray)pushAllItemsFb(); /* 旧形式→品目別形式へ移行 */
+    }else if(items.length){pushAllItemsFb();}
+  });
+  fbSupRef.on('value',s=>{
+    const v=s.val();
+    if(v){suppliers=v;localStorage.setItem(LS_SUP,JSON.stringify(suppliers));render();}
+    else if(Object.keys(suppliers).length){pushSupFbForce();}
+  });
+  fbUseRef=fbDb.ref('usage');
+  fbUseRef.on('value',s=>{
+    const v=s.val();
+    if(v){useLog=Object.values(v).sort((a,b)=>(b.date||'').localeCompare(a.date||''));saveUse();render();}
+    else if(useLog.length){pushAllUseFb();}
+  });
+  sharing=true; setSync(true);
+}
+function pushSupFbForce(){if(fbSupRef)fbSupRef.set(clean(suppliers));}
+async function enableSharing(){
+  const cfg=parseConfig($('fbConfig').value), st=$('fbStatus');
+  if(!cfg||!cfg.apiKey){st.style.color='var(--warn)';st.textContent='設定を読み取れませんでした。{ } の中身を丸ごと貼り付けてください。';return;}
+  if(!cfg.databaseURL){st.style.color='var(--warn)';st.textContent='databaseURL が見つかりません。Realtime Database を作成してください。';return;}
+  try{st.style.color='var(--sub)';st.textContent='接続中…';await startSharing(cfg);localStorage.setItem(LS_FB,JSON.stringify(cfg));
+    st.style.color='var(--ok)';st.textContent='✓ 共有が有効になりました。全端末で同じ設定を貼ると同期します。';toast('共有を有効化しました');}
+  catch(e){st.style.color='var(--warn)';st.textContent='接続に失敗しました。設定内容とネット接続をご確認ください。';}
+}
+function disableSharing(){
+  if(fbItemsRef)fbItemsRef.off(); if(fbSupRef)fbSupRef.off(); if(fbUseRef)fbUseRef.off();
+  sharing=false;fbItemsRef=null;fbSupRef=null;fbUseRef=null;localStorage.removeItem(LS_FB);setSync(false);
+  const st=$('fbStatus');st.style.color='var(--sub)';st.textContent='共有を解除しました（この端末のみに保存）。';toast('共有を解除しました');
+}
+function setSync(on){const d=$('syncDot'),l=$('syncLabel');
+  if(on){d.className='dot on';l.textContent='共有中';}else{d.className='dot local';l.textContent='この端末に保存';}}
+async function autoResume(){
+  const saved=localStorage.getItem(LS_FB);
+  if(saved){try{const c=JSON.parse(saved);await startSharing(c);$('fbConfig').value=JSON.stringify(c,null,1).replace(/^{\n|\n}$/g,'');}catch(e){setSync(false);}}
+}
+
+/* ============ 状態・集計 ============ */
+function statusOf(it){
+  if(isUnset(it.quantity))return 'unknown';
+  const q=Number(it.quantity)||0,m=Number(it.minStock)||0;
+  if(q<=0)return 'out';
+  if(m>0&&q<=m)return 'low';
+  return 'ok';
+}
+function lowItems(){return items.filter(it=>{if(it.pending)return false;const s=statusOf(it);return s==='out'||s==='low';});}
+function unknownItems(){return items.filter(it=>statusOf(it)==='unknown');}
+function pendingItems(){return items.filter(it=>it.pending);}
+
+/* ============ 納品サイクル ============ */
+const WD='日月火水木金土';
+function fmtDate(d){return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`;}
+function nextOrder(info){
+  if(!info||!info.deliveryDays||!info.deliveryDays.length)return null;
+  const lead=(info.leadDays==null?1:Number(info.leadDays))||0;
+  const t=new Date();t.setHours(0,0,0,0);
+  for(let i=0;i<28;i++){
+    const del=new Date(t);del.setDate(t.getDate()+i);
+    if(info.deliveryDays.includes(del.getDay())){
+      const cut=new Date(del);cut.setDate(del.getDate()-lead);
+      if(cut>=t){const diff=Math.round((cut-t)/86400000);return {cut,del,diff};}
+    }
+  }
+  return null;
+}
+function cutoffTag(info){
+  const n=nextOrder(info);if(!n)return '';
+  let cls='',lbl='';
+  if(n.diff===0){cls=' today';lbl='本日締切！';}
+  else if(n.diff===1){cls=' tomorrow';lbl='明日締切';}
+  else lbl='締切';
+  return `<span class="cutoff${cls}">${lbl} ${fmtDate(n.cut)}・納品 ${fmtDate(n.del)}</span>`;
+}
+function todaysCutoffSuppliers(){
+  return Object.keys(suppliers).filter(s=>{const n=nextOrder(suppliers[s]);return n&&n.diff===0;});
+}
+
+/* ============ 描画 ============ */
+function render(){
+  renderChips();renderStock();renderBanners();renderOrder();renderSuppliers();
+  renderCatsEditor();renderHist();renderUse();renderUseLog();renderSettingsInfo();renderSupplierDatalist();
+  const n=lowItems().length,nb=$('navBadge');
+  if(n>0){nb.style.display='block';nb.textContent=n;}else nb.style.display='none';
+}
+function renderSupplierDatalist(){
+  $('suppliers').innerHTML=Object.keys(suppliers).map(s=>`<option value="${esc(s)}">`).join('');
+}
+function renderChips(){
+  const el=$('catChips'),list=['すべて',...cats];
+  el.innerHTML=list.map(c=>{const cnt=c==='すべて'?items.length:items.filter(i=>i.category===c).length;
+    return `<div class="chip ${activeCat===c?'active':''}" data-act="cat" data-cat="${esc(c)}">${esc(c)}${cnt?` (${cnt})`:''}</div>`;}).join('');
+}
+function renderStock(){
+  const el=$('stockList');
+  let list=items.slice();
+  if(activeCat!=='すべて')list=list.filter(i=>i.category===activeCat);
+  if(search){const q=search.toLowerCase();list=list.filter(i=>(i.name||'').toLowerCase().includes(q)||(i.code||'').includes(search));}
+  /* 入力中に並びが動かないよう名前順で固定 */
+  list.sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));
+  if(!list.length){el.innerHTML=`<div class="empty">${items.length?'該当する品目がありません':'品目がまだありません。<br>右下の＋、または設定から始めましょう。'}</div>`;return;}
+  let html='';
+  if(activeCat==='すべて'){
+    cats.forEach(cat=>{const g=list.filter(i=>i.category===cat);if(g.length)html+=`<div class="group-h">${esc(cat)}</div>`+g.map(cardHtml).join('');});
+    const rest=list.filter(i=>!cats.includes(i.category));
+    if(rest.length)html+=`<div class="group-h">未分類</div>`+rest.map(cardHtml).join('');
+  }else html=list.map(cardHtml).join('');
+  el.innerHTML=html;
+}
+function cardHtml(it){
+  const s=statusOf(it);
+  const badge=s==='out'?'<span class="badge out">在庫切れ</span>':s==='low'?'<span class="badge low">要発注</span>':s==='unknown'?'<span class="badge unknown">残数未入力</span>':'<span class="badge ok">十分</span>';
+  const u=esc(it.unit||'');
+  const qv=isUnset(it.quantity)?'—':fmt(it.quantity);
+  const minv=(Number(it.minStock)||0)>0?`最低 ${fmt(it.minStock)}${u}`:'最低未設定';
+  const curv=isUnset(it.quantity)?'在庫 未計測':`在庫 ${fmt(it.quantity)}${u}`;
+  const code=it.code?`CD:${esc(it.code)} ・ `:'';
+  const sup=it.supplier?` ・ ${esc(it.supplier)}`:'';
+  const note=it.note?` ・ ${esc(it.note)}`:'';
+  const pend=it.pending?`<div class="pendtag">🚚 発注済み ${fmt(it.pending.qty)}${u}（${shortDate(it.pending.date)}）入荷待ち</div>`:'';
+  return `<div class="item ${s}">
+    <div class="top"><div><div class="name">${esc(it.name)}</div>
+      <div class="meta">${code}<b>${minv}</b> ・ <b>${curv}</b>${sup}${note}</div>${pend}</div>${badge}</div>
+    <div class="qtyrow">
+      <div class="stepper">
+        <button data-act="minus" data-id="${esc(it.id)}">−</button>
+        <div class="qtyval" data-act="qedit" data-id="${esc(it.id)}">${qv}</div>
+        <button data-act="plus" data-id="${esc(it.id)}">＋</button>
+      </div>
+      <span class="unit">${u}</span>
+      <div class="spacer"></div>
+      <button class="iconbtn" data-act="edit" data-id="${esc(it.id)}" title="編集">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="pointer-events:none"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+      </button>
+    </div></div>`;
+}
+function renderBanners(){
+  /* iPhone ホーム画面追加の案内（データ消失対策） */
+  const ab=$('a2hsBanner');
+  const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent);
+  if(isIOS&&!navigator.standalone&&!meta.a2hsDismissed){
+    ab.style.display='';ab.className='banner info';
+    ab.innerHTML='<span>📱 共有ボタン→「ホーム画面に追加」で使うと、データが自動削除されにくくなります</span><span class="x" data-act="a2hs-dismiss">✕</span>';
+    ab.onclick=null;
+  }else ab.style.display='none';
+  /* バックアップリマインド（7日） */
+  const bb=$('backupBanner');
+  const week=7*86400000;
+  const needBackup=items.length>0&&(!meta.lastBackupAt||Date.now()-new Date(meta.lastBackupAt).getTime()>week);
+  if(needBackup){bb.style.display='';bb.className='banner info';
+    bb.innerHTML='<span>💾 バックアップが7日以上前です。設定→書き出しで保存を</span><span style="margin-left:auto;font-size:12px;">設定へ ›</span>';
+    bb.onclick=()=>showView('settings');}
+  else bb.style.display='none';
+  /* 本日締切 */
+  const cb=$('cutoffBanner'),due=todaysCutoffSuppliers();
+  if(due.length){cb.style.display='';cb.className='banner warn';cb.innerHTML=`<span>🚚 本日は <b>${due.map(esc).join('・')}</b> の発注締切です</span><span style="margin-left:auto;font-size:12px;">発注へ ›</span>`;cb.onclick=()=>showView('order');}
+  else cb.style.display='none';
+  /* 要発注 */
+  const el=$('alertBanner'),low=lowItems();
+  if(!low.length){el.className='banner ok';el.innerHTML='✓ 発注が必要な品目はありません';el.onclick=null;}
+  else{el.className='banner warn';el.innerHTML=`<span>⚠ 発注が必要な品目</span><span class="n">${low.length}</span><span style="margin-left:auto;font-size:12px;">発注へ ›</span>`;el.onclick=()=>showView('order');}
+  /* 残数未入力 → タップで棚卸しモードへ */
+  const ub=$('unknownBanner'),unk=unknownItems();
+  if(unk.length){ub.style.display='';ub.className='banner info';ub.innerHTML=`<span>残数が未入力の品目があります。タップして順に数えられます</span><span class="n">${unk.length}</span>`;ub.onclick=()=>startTana('unknown');}
+  else ub.style.display='none';
+}
+
+/* ============ 発注 ============ */
+function orderDefault(it){
+  const lot=Number(it.orderQty)||0;if(lot>0)return lot;
+  const m=Number(it.minStock)||0,q=Number(it.quantity)||0;
+  if(m>0)return Math.max(Math.round((m-q)*100)/100,1);
+  if(Number(it.lastOrderQty)>0)return Number(it.lastOrderQty);
+  return 1;
+}
+function orderQtyFor(it){return orderEdits[it.id]!=null?orderEdits[it.id]:orderDefault(it);}
+function genOrderText(gi){
+  const grp=orderGroupsArr[gi];if(!grp)return'';
+  const d=new Date(),ds=`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;
+  const info=grp.info;
+  let txt=`【発注リスト】${ds}\n仕入先：${grp.sup}`+(info.fax?`　FAX:${info.fax}`:'')+`\n`;
+  grp.items.forEach(it=>{const q=orderQtyFor(it);if(q<=0)return;
+    const s=statusOf(it),tag=s==='out'?'[切]':'[少]';const cd=it.code?it.code+' ':'';
+    txt+=`${cd}${it.name}　${fmt(q)}${it.unit||''} ${tag}\n`;});
+  return txt.trim();
+}
+function setOrderQty(id,val,gi){
+  const n=parseFloat(val);
+  orderEdits[id]=isNaN(n)||n<0?0:Math.round(n*100)/100;
+  const ta=$('ordtext-'+gi);if(ta)ta.value=genOrderText(gi);
+}
+function renderOrder(){
+  /* --- 入荷待ち（発注済み） --- */
+  const pw=$('orderPending'),pend=pendingItems();
+  if(pend.length){
+    const pg={};
+    pend.forEach(it=>{const k=it.supplier||'（仕入先未設定）';(pg[k]=pg[k]||[]).push(it);});
+    let ph=`<div class="banner info" style="cursor:default"><span>🚚 入荷待ち（発注済み）</span><span class="n">${pend.length}</span></div>`;
+    Object.keys(pg).sort().forEach(sup=>{
+      const g=pg[sup];
+      const rows=g.map(it=>`<div class="order-item">
+        <div style="flex:1;min-width:0">
+          <div class="oname">${esc(it.name)}</div>
+          <div class="ostat">発注 <b>${fmt(it.pending.qty)}</b>${esc(it.unit||'')} ・ ${shortDate(it.pending.date)}発注</div>
+        </div>
+        <button class="btn ghost sm" data-act="cancelpending" data-id="${esc(it.id)}">取消</button>
+      </div>`).join('');
+      ph+=`<div class="sup-block pending"><div class="sup-head"><span class="sname">${esc(sup)} <span style="color:var(--sub);font-weight:600;font-size:12px;">(${g.length})</span></span>
+        <button class="btn blue sm" data-act="receive" data-sup="${esc(sup)}">📦 入荷登録（在庫に加算）</button></div>${rows}</div>`;
+    });
+    pw.innerHTML=ph;
+  }else pw.innerHTML='';
+  /* --- 発注推奨 --- */
+  const sum=$('orderSummary'),wrap=$('orderList');
+  const low=lowItems();
+  if(!low.length){sum.innerHTML='<div class="banner ok">✓ 現在、発注が必要な品目はありません</div>';
+    const unk=unknownItems();wrap.innerHTML=unk.length?`<div class="banner info" style="cursor:default"><span>※ 残数未入力が ${unk.length} 件あります。在庫画面の棚卸しで数えると判定されます。</span></div>`:'';
+    orderGroupsArr=[];return;}
+  sum.innerHTML=`<div class="banner warn" style="cursor:default"><span>発注推奨</span><span class="n">${low.length}</span><span style="margin-left:auto;font-size:12px;">注文数は編集できます</span></div>`;
+  const groups={};
+  low.forEach(it=>{const k=it.supplier||'（仕入先未設定）';(groups[k]=groups[k]||[]).push(it);});
+  orderGroupsArr=[];
+  let html='';
+  Object.keys(groups).sort().forEach(sup=>{
+    const g=groups[sup].sort((a,b)=>(a.category||'').localeCompare(b.category||'','ja')||(a.name||'').localeCompare(b.name||'','ja'));
+    const info=suppliers[sup]||{};
+    const gi=orderGroupsArr.length;
+    orderGroupsArr.push({sup,info,items:g});
+    let btns='';
+    if(info.web)btns+=`<a class="btn primary sm" href="${esc(info.web)}" target="_blank" rel="noopener">🌐 WEB注文</a>`;
+    if(info.tel)btns+=`<a class="btn ghost sm" href="tel:${esc(info.tel)}">📞</a>`;
+    if(info.fax)btns+=`<span class="btn ghost sm" style="cursor:default">FAX ${esc(info.fax)}</span>`;
+    btns+=`<button class="btn ghost sm" data-act="copy" data-gi="${gi}">📋 コピー</button>`;
+    btns+=`<button class="btn ghost sm" data-act="print" data-gi="${gi}">🖨 印刷</button>`;
+    const rows=g.map(it=>{
+      const s=statusOf(it),u=esc(it.unit||'');
+      const badge=s==='out'?'<span class="badge out">在庫切れ</span>':'<span class="badge low">要発注</span>';
+      const cur=isUnset(it.quantity)?'—':fmt(it.quantity);
+      const last=Number(it.lastOrderQty)>0?` ・ 前回 ${fmt(it.lastOrderQty)}${u}`:'';
+      const use7=usageCount(it.id,7);
+      const useTxt=use7>0?` ・ 7日で${fmt(use7)}${u}使用`:'';
+      return `<div class="order-item">
+        <div style="flex:1;min-width:0">
+          ${it.code?`<div class="ocode">CD:${esc(it.code)}</div>`:''}
+          <div class="oname">${esc(it.name)} ${badge}</div>
+          <div class="ostat">最低 <b>${isUnset(it.minStock)?'—':fmt(it.minStock)}</b>${u} ・ 現在 <b class="${s==='out'?'cur-out':''}">${cur}</b>${u}${last}${useTxt}</div>
+        </div>
+        <div class="oqtybox">
+          <div class="olab">注文数</div>
+          <input class="oqtyinput" type="number" inputmode="decimal" min="0" step="any" value="${orderQtyFor(it)}" data-id="${esc(it.id)}" data-gi="${gi}">
+          <div class="olab">${u}</div>
+        </div>
+      </div>`;
+    }).join('');
+    const ct=cutoffTag(info);
+    html+=`<div class="sup-block"><div class="sup-head"><span class="sname">${esc(sup)} <span style="color:var(--sub);font-weight:600;font-size:12px;">(${g.length})</span></span><div class="sup-actions">${btns}</div></div>
+      ${ct?`<div style="margin-bottom:8px">${ct}</div>`:''}${rows}
+      <textarea class="order-text" id="ordtext-${gi}" readonly>${esc(genOrderText(gi))}</textarea>
+      <button class="btn primary block" style="margin-top:10px" data-act="ordered" data-gi="${gi}">✓ ${esc(sup)} に発注済みにする</button></div>`;
+  });
+  wrap.innerHTML=html;
+}
+function copyText(text){
+  return navigator.clipboard&&navigator.clipboard.writeText
+    ?navigator.clipboard.writeText(text)
+    :new Promise((res,rej)=>{
+      const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();
+      try{document.execCommand('copy');res();}catch(e){rej(e);}document.body.removeChild(ta);});
+}
+function copyOrder(gi){
+  const ta=$('ordtext-'+gi);if(!ta)return;
+  copyText(ta.value).then(()=>toast('コピーしました')).catch(()=>toast('コピーできませんでした'));
+}
+function printOrder(gi){
+  const ta=$('ordtext-'+gi);if(!ta)return;
+  const w=window.open('','_blank');
+  if(!w){toast('ポップアップがブロックされました');return;}
+  w.document.write('<pre style="font-family:sans-serif;font-size:15px;line-height:1.8;padding:20px;">'+ta.value.replace(/</g,'&lt;')+'</pre>');
+  w.document.close();w.focus();w.print();
+}
+function markOrdered(gi){
+  const grp=orderGroupsArr[gi];if(!grp)return;
+  const targets=grp.items.filter(it=>orderQtyFor(it)>0);
+  if(!targets.length){toast('注文数が全て0です');return;}
+  const text=genOrderText(gi);
+  askConfirm(`${grp.sup} の ${targets.length} 件を発注済みにしますか？\n（入荷待ちリストに移り、納品時に「入荷登録」で在庫に加算できます）`,()=>{
+    const date=now();
+    targets.forEach(it=>{
+      const q=orderQtyFor(it);
+      it.pending={qty:q,date};
+      it.lastOrderQty=q;
+      it.updatedAt=date;
+      delete orderEdits[it.id];
+      pushItemFb(it);
+    });
+    histLog.unshift({date,supplier:grp.sup,text});
+    saveHist();saveLocal();
+    toast('発注済みにしました（入荷待ちへ）');
+  },'発注済みにする');
+}
+function receiveGroup(sup){
+  const g=items.filter(i=>(i.supplier||'（仕入先未設定）')===sup&&i.pending);
+  if(!g.length)return;
+  askConfirm(`${sup} の ${g.length} 件を入荷登録しますか？\n（発注数を在庫に加算します）`,()=>{
+    const date=now();
+    g.forEach(it=>{
+      const base=isUnset(it.quantity)?0:(Number(it.quantity)||0);
+      it.quantity=Math.round((base+(Number(it.pending.qty)||0))*100)/100;
+      it.pending=null;it.updatedAt=date;
+      pushItemFb(it);
+    });
+    saveLocal();toast('入荷を登録しました（在庫に加算）');
+  },'入荷登録');
+}
+function cancelPending(id){
+  const it=items.find(i=>i.id===id);if(!it||!it.pending)return;
+  askConfirm(`「${it.name}」の発注済みを取り消しますか？\n（発注リストに戻ります）`,()=>{
+    it.pending=null;it.updatedAt=now();pushItemFb(it);saveLocal();toast('取り消しました');
+  },'取り消す');
+}
+
+/* ============ 仕入先 ============ */
+function renderSuppliers(){
+  const el=$('supList'),keys=Object.keys(suppliers);
+  if(!keys.length){el.innerHTML='<p style="color:var(--sub);font-size:13px;margin:0;">仕入先が未登録です。</p>';return;}
+  el.innerHTML=keys.sort().map(k=>{const i=suppliers[k];
+    const sub=[i.web?'WEB':null,i.fax?('FAX '+i.fax):null,i.tel?('TEL '+i.tel):null].filter(Boolean).join(' / ')||'—';
+    const dd=(i.deliveryDays&&i.deliveryDays.length)?`納品 ${i.deliveryDays.slice().sort().map(d=>WD[d]).join('・')}／締切 納品${(i.leadDays==null?1:i.leadDays)}日前`:'';
+    return `<div class="sup-row"><div><div style="font-weight:700">${esc(k)}</div><div style="font-size:12px;color:var(--sub)">${esc(sub)}</div>${dd?`<div style="font-size:12px;color:var(--sub)">${esc(dd)}</div>`:''}</div><button class="btn ghost sm" data-act="editsup" data-name="${esc(k)}">編集</button></div>`;}).join('');
+}
+let supDaysSel=new Set();
+function renderDayChips(){
+  const el=$('s-days');
+  el.innerHTML=[0,1,2,3,4,5,6].map(d=>`<button type="button" class="daychip${supDaysSel.has(d)?' on':''}" data-act="day" data-d="${d}">${WD[d]}</button>`).join('');
+}
+function openSupplier(name){
+  const ov=$('supOverlay'),del=$('supDeleteBtn');
+  if(name&&suppliers[name]){const i=suppliers[name];
+    $('supTitle').textContent='仕入先を編集';
+    $('s-orig').value=name;
+    $('s-name').value=name;
+    $('s-web').value=i.web||'';
+    $('s-fax').value=i.fax||'';
+    $('s-tel').value=i.tel||'';
+    $('s-note').value=i.note||'';
+    $('s-lead').value=(i.leadDays==null?'':i.leadDays);
+    supDaysSel=new Set(i.deliveryDays||[]);
+    del.style.display='block';
+  }else{['s-orig','s-name','s-web','s-fax','s-tel','s-note','s-lead'].forEach(i=>$(i).value='');
+    $('supTitle').textContent='仕入先を追加';supDaysSel=new Set();del.style.display='none';}
+  renderDayChips();ov.classList.add('show');
+}
+function closeSupplier(){$('supOverlay').classList.remove('show');}
+function saveSupplier(){
+  const name=$('s-name').value.trim();if(!name){toast('仕入先名を入力してください');return;}
+  const orig=$('s-orig').value;
+  if(orig&&orig!==name){delete suppliers[orig];items.forEach(it=>{if(it.supplier===orig){it.supplier=name;pushItemFb(it);}});}
+  const leadRaw=$('s-lead').value.trim();
+  suppliers[name]={web:$('s-web').value.trim(),fax:$('s-fax').value.trim(),tel:$('s-tel').value.trim(),note:$('s-note').value.trim(),
+    deliveryDays:Array.from(supDaysSel).sort(),leadDays:leadRaw===''?1:Math.max(0,parseInt(leadRaw)||0)};
+  pushSupFb();saveLocal();closeSupplier();toast('保存しました');
+}
+function deleteSupplier(){
+  const orig=$('s-orig').value;if(!orig)return;
+  askConfirm(`仕入先「${orig}」を削除しますか？（品目は残ります）`,()=>{
+    delete suppliers[orig];pushSupFb();saveLocal();closeSupplier();toast('削除しました');
+  },'削除する');
+}
+
+/* ============ 品目フォーム ============ */
+function fillCategorySelect(current){
+  const sel=$('f-category');
+  const list=cats.slice();
+  if(current&&!list.includes(current))list.push(current);
+  sel.innerHTML=list.map(c=>`<option>${esc(c)}</option>`).join('');
+  if(current)sel.value=current;
+}
+function openForm(id){
+  const ov=$('formOverlay'),del=$('deleteBtn');
+  if(id){const it=items.find(i=>i.id===id);if(!it)return;
+    $('formTitle').textContent='品目を編集';
+    $('f-id').value=it.id;
+    $('f-name').value=it.name||'';
+    fillCategorySelect(it.category||cats[0]);
+    $('f-supplier').value=it.supplier||'';
+    $('f-quantity').value=isUnset(it.quantity)?'':it.quantity;
+    $('f-unit').value=it.unit||'';
+    $('f-min').value=isUnset(it.minStock)?'':it.minStock;
+    $('f-order').value=it.orderQty||'';
+    $('f-code').value=it.code||'';
+    $('f-step').value=it.step||'';
+    $('f-note').value=it.note||'';
+    del.style.display='block';
+  }else{
+    $('formTitle').textContent='品目を追加';
+    ['f-id','f-name','f-quantity','f-unit','f-min','f-order','f-code','f-step','f-note','f-supplier'].forEach(i=>$(i).value='');
+    fillCategorySelect(activeCat!=='すべて'?activeCat:cats[0]);
+    del.style.display='none';
+  }
+  ov.classList.add('show');setTimeout(()=>$('f-name').focus(),150);
+}
+function closeForm(){$('formOverlay').classList.remove('show');}
+function saveItem(){
+  const name=$('f-name').value.trim();if(!name){toast('品名を入力してください');return;}
+  const id=$('f-id').value;
+  const qraw=$('f-quantity').value.trim();
+  const mraw=$('f-min').value.trim();
+  const sraw=$('f-step').value.trim();
+  const data={name,
+    category:$('f-category').value,
+    supplier:$('f-supplier').value.trim(),
+    quantity:qraw===''?null:num(qraw),
+    unit:$('f-unit').value.trim(),
+    minStock:mraw===''?null:num(mraw),
+    orderQty:num($('f-order').value),
+    code:$('f-code').value.trim(),
+    step:sraw===''?null:(num(sraw)>0?num(sraw):null),
+    note:$('f-note').value.trim(),
+    updatedAt:now()};
+  let it;
+  if(id){it=items.find(i=>i.id===id);Object.assign(it,data);}
+  else{it={id:uid(),pending:null,lastOrderQty:0,...data};items.push(it);}
+  pushItemFb(it);
+  saveLocal();closeForm();toast(id?'更新しました':'追加しました');
+}
+function deleteItem(){
+  const id=$('f-id').value,it=items.find(i=>i.id===id);if(!it)return;
+  askConfirm(`「${it.name}」を削除しますか？`,()=>{
+    items=items.filter(i=>i.id!==id);removeItemFb(id);saveLocal();closeForm();toast('削除しました');
+  },'削除する');
+}
+
+/* ============ 在庫操作 ============ */
+function adjust(id,dir){
+  const it=items.find(i=>i.id===id);if(!it)return;
+  /* 未計測ガード：数える前に引かせない（都度引き運用の前提） */
+  if(dir<0&&isUnset(it.quantity)){toast('先に今の在庫数を入力してください');openQtySheet(id);return;}
+  const st=Number(it.step)>0?Number(it.step):1;
+  const base=isUnset(it.quantity)?0:(Number(it.quantity)||0);
+  let q=base+dir*st;if(q<0)q=0;
+  q=Math.round(q*100)/100;
+  if(dir<0&&base>q)logUse(it,Math.round((base-q)*100)/100);
+  it.quantity=q;it.updatedAt=now();
+  pushItemFb(it);saveLocal();
+}
+/* ============ 使用ログ・クイック使用 ============ */
+function logUse(it,qty){
+  const entry={id:uid(),itemId:it.id,name:it.name,qty,unit:it.unit||'',date:now()};
+  useLog.unshift(entry);lastUse=entry;saveUse();pushUseFb(entry);
+}
+function usageCount(itemId,days){
+  const cut=Date.now()-days*86400000;
+  return Math.round(useLog.filter(u=>u.itemId===itemId&&new Date(u.date).getTime()>=cut)
+    .reduce((s,u)=>s+(Number(u.qty)||0),0)*100)/100;
+}
+function useItem(id){
+  const it=items.find(i=>i.id===id);if(!it)return;
+  if(isUnset(it.quantity)){toast('先に今の在庫数を入力してください');openQtySheet(id);return;}
+  adjust(id,-1);
+  toast(`${it.name} を使用（残 ${fmt(it.quantity)}${it.unit||''}）`);
+}
+function undoLastUse(){
+  if(!lastUse){toast('取り消せる使用がありません');return;}
+  const u=lastUse;lastUse=null;
+  const it=items.find(i=>i.id===u.itemId);
+  if(it){
+    const base=isUnset(it.quantity)?0:(Number(it.quantity)||0);
+    it.quantity=Math.round((base+(Number(u.qty)||0))*100)/100;
+    it.updatedAt=now();pushItemFb(it);
+  }
+  useLog=useLog.filter(x=>x.id!==u.id);removeUseFb(u.id);saveUse();
+  saveLocal();toast(`「${u.name}」の使用を取り消しました`);
+}
+function renderUse(){
+  const el=$('useGrid');if(!el)return;
+  const ur=$('useUndoRow');
+  if(lastUse){ur.style.display='';ur.innerHTML=`<span>直前: ${esc(lastUse.name)} −${fmt(lastUse.qty)}${esc(lastUse.unit)}</span><button class="btn ghost sm" data-act="undouse">↩ 取り消す</button>`;}
+  else ur.style.display='none';
+  let list=items.slice();
+  if(useSearch){const q=useSearch.toLowerCase();list=list.filter(i=>(i.name||'').toLowerCase().includes(q));}
+  /* よく使う順（直近30日）→ 名前順 */
+  list.sort((a,b)=>usageCount(b.id,30)-usageCount(a.id,30)||(a.name||'').localeCompare(b.name||'','ja'));
+  if(!list.length){el.innerHTML='<div class="empty">該当する品目がありません</div>';return;}
+  el.innerHTML=list.map(it=>{
+    const s=statusOf(it),u=esc(it.unit||'');
+    const rem=isUnset(it.quantity)?'未計測（タップで入力）':`残 ${fmt(it.quantity)}${u}`;
+    const st=Number(it.step)>0?Number(it.step):1;
+    return `<button class="usebtn ${s}" data-act="use" data-id="${esc(it.id)}">
+      <span class="un">${esc(it.name)}</span>
+      <span class="ur">${rem}</span>
+      <span class="uh">${isUnset(it.quantity)?'':'タップで −'+fmt(st)+u}</span></button>`;
+  }).join('');
+}
+function renderUseLog(){
+  const el=$('useList');if(!el)return;
+  if(!useLog.length){el.innerHTML='<p style="color:var(--sub);font-size:13px;margin:0;">まだ記録がありません。</p>';return;}
+  el.innerHTML=useLog.slice(0,15).map(u=>{const d=new Date(u.date);
+    return `<div class="catrow"><span>${esc(u.name)} <b style="color:var(--warn)">−${fmt(u.qty)}${esc(u.unit)}</b></span><span style="color:var(--sub);font-size:12px;">${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</span></div>`;
+  }).join('')+(useLog.length>15?`<p style="font-size:12px;color:var(--sub);margin:8px 0 0;">他 ${useLog.length-15} 件（書き出しに含まれます）</p>`:'');
+}
+/* ============ 共有コード（2台目のかんたん参加） ============ */
+function genShareCode(){
+  const saved=localStorage.getItem(LS_FB);
+  if(!saved||!sharing){toast('先にこの端末で「共有を有効化」してください');return;}
+  const code='ZAIKO1.'+btoa(unescape(encodeURIComponent(saved)));
+  copyText(code).then(()=>toast('共有コードをコピーしました。LINEなどで送ってください'))
+    .catch(()=>{$('joinCode').value=code;toast('コピーできないためコードを下の欄に表示しました');});
+}
+async function joinShare(){
+  const raw=$('joinCode').value.trim();
+  if(!raw){toast('共有コードを貼り付けてください');return;}
+  try{
+    const b=raw.startsWith('ZAIKO1.')?raw.slice(7):raw;
+    const cfg=JSON.parse(decodeURIComponent(escape(atob(b))));
+    if(!cfg.apiKey||!cfg.databaseURL)throw 0;
+    toast('接続中…');
+    await startSharing(cfg);
+    localStorage.setItem(LS_FB,JSON.stringify(cfg));
+    $('joinCode').value='';render();toast('共有に参加しました ✓');
+  }catch(e){toast('コードを読み取れませんでした。全体をコピーできているか確認してください');}
+}
+/* 在庫数の入力シート（promptの置き換え） */
+let qtyTarget=null;
+function openQtySheet(id){
+  const it=items.find(i=>i.id===id);if(!it)return;
+  qtyTarget=id;
+  $('q-name').textContent=it.name;
+  $('q-meta').textContent=`単位: ${it.unit||'—'} ／ 最低在庫: ${isUnset(it.minStock)?'未設定':fmt(it.minStock)+(it.unit||'')}`;
+  $('q-input').value=isUnset(it.quantity)?'':it.quantity;
+  $('qtyOverlay').classList.add('show');
+  setTimeout(()=>$('q-input').focus(),150);
+}
+function closeQty(){$('qtyOverlay').classList.remove('show');qtyTarget=null;}
+function saveQty(unset){
+  const it=items.find(i=>i.id===qtyTarget);if(!it){closeQty();return;}
+  if(unset){it.quantity=null;}
+  else{
+    const v=$('q-input').value.trim();
+    if(v===''){it.quantity=null;}
+    else{const n=parseFloat(v);if(isNaN(n)||n<0){toast('数値を入力してください');return;}
+      it.quantity=Math.round(n*100)/100;}
+  }
+  it.updatedAt=now();pushItemFb(it);saveLocal();closeQty();
+  toast(isUnset(it.quantity)?'未計測にしました':'保存しました');
+}
+
+/* ============ 棚卸しモード ============ */
+let tanaIds=[],tanaIdx=0;
+function startTana(mode){
+  let list=(mode==='unknown'?unknownItems():items.slice());
+  list.sort((a,b)=>(a.category||'').localeCompare(b.category||'','ja')||(a.name||'').localeCompare(b.name||'','ja'));
+  if(!list.length){toast(mode==='unknown'?'未入力の品目はありません':'品目がありません');return;}
+  tanaIds=list.map(i=>i.id);tanaIdx=0;
+  renderTana();$('tanaOverlay').classList.add('show');
+}
+function renderTana(){
+  const it=items.find(i=>i.id===tanaIds[tanaIdx]);
+  if(!it){nextTanaSlot(1);return;}
+  $('t-prog').textContent=`${tanaIdx+1} / ${tanaIds.length}`;
+  $('t-name').textContent=it.name;
+  $('t-meta').textContent=`${it.category||''} ／ 単位: ${it.unit||'—'} ／ 現在: ${isUnset(it.quantity)?'未計測':fmt(it.quantity)+(it.unit||'')} ／ 最低: ${isUnset(it.minStock)?'未設定':fmt(it.minStock)}`;
+  $('t-input').value=isUnset(it.quantity)?'':it.quantity;
+  $('t-prev').disabled=tanaIdx===0;
+  setTimeout(()=>{$('t-input').focus();$('t-input').select&&$('t-input').select();},100);
+}
+function nextTanaSlot(dir){
+  tanaIdx+=dir;
+  if(tanaIdx>=tanaIds.length){closeTana();toast('棚卸しが終わりました ✓');return;}
+  if(tanaIdx<0)tanaIdx=0;
+  renderTana();
+}
+function tanaSave(){
+  const it=items.find(i=>i.id===tanaIds[tanaIdx]);
+  if(it){
+    const v=$('t-input').value.trim();
+    if(v===''){it.quantity=null;}
+    else{const n=parseFloat(v);if(isNaN(n)||n<0){toast('数値を入力してください');return;}
+      it.quantity=Math.round(n*100)/100;}
+    it.updatedAt=now();pushItemFb(it);persist();
+  }
+  nextTanaSlot(1);
+}
+function closeTana(){$('tanaOverlay').classList.remove('show');render();}
+
+/* ============ 発注履歴 ============ */
+function renderHist(){
+  const el=$('histList');
+  if(!histLog.length){el.innerHTML='<p style="color:var(--sub);font-size:13px;margin:0;">履歴はまだありません。</p>';return;}
+  el.innerHTML=histLog.slice(0,10).map((h,i)=>{
+    const d=new Date(h.date);
+    return `<div class="sup-row"><div><div style="font-weight:700;font-size:14px;">${esc(h.supplier)}</div><div style="font-size:12px;color:var(--sub)">${d.toLocaleString('ja-JP')}</div></div><button class="btn ghost sm" data-act="hist" data-i="${i}">表示</button></div>`;
+  }).join('')+(histLog.length>10?`<p style="font-size:12px;color:var(--sub);margin:8px 0 0;">他 ${histLog.length-10} 件（書き出しに含まれます）</p>`:'');
+}
+function openHistory(i){
+  const h=histLog[i];if(!h)return;
+  $('h-title').textContent=`${h.supplier}（${new Date(h.date).toLocaleDateString('ja-JP')}）`;
+  $('h-text').value=h.text;
+  $('histOverlay').classList.add('show');
+}
+function closeHist(){$('histOverlay').classList.remove('show');}
+
+/* ============ カテゴリ管理 ============ */
+function renderCatsEditor(){
+  const el=$('catList');
+  el.innerHTML=cats.map(c=>{
+    const cnt=items.filter(i=>i.category===c).length;
+    const canDel=cnt===0&&cats.length>1;
+    return `<div class="catrow"><span>${esc(c)} <span style="color:var(--sub);font-size:12px;">(${cnt}品目)</span></span>${canDel?`<button class="btn ghost sm" data-act="delcat" data-cat="${esc(c)}">✕ 削除</button>`:''}</div>`;
+  }).join('');
+}
+function addCat(){
+  const inp=$('newCatName'),v=inp.value.trim();
+  if(!v){toast('カテゴリ名を入力してください');return;}
+  if(cats.includes(v)){toast('同名のカテゴリがあります');return;}
+  cats.push(v);saveCats();inp.value='';render();toast('追加しました');
+}
+function removeCat(c){
+  if(items.some(i=>i.category===c)){toast('使用中のカテゴリは削除できません');return;}
+  cats=cats.filter(x=>x!==c);saveCats();
+  if(activeCat===c)activeCat='すべて';
+  render();toast('削除しました');
+}
+
+/* ============ バックアップ・復元 ============ */
+function exportData(){
+  const blob=new Blob([JSON.stringify({version:2,suppliers,items,history:histLog,usage:useLog,cats},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='zaiko_'+new Date().toISOString().slice(0,10)+'.json';a.click();
+  meta.lastBackupAt=now();saveMeta();render();toast('書き出しました');
+}
+function importData(e){
+  const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const d=JSON.parse(r.result);let its,sups=null,hist=null,cs=null,us=null;
+      if(Array.isArray(d)){its=d;}
+      else if(d&&Array.isArray(d.items)){its=d.items;sups=d.suppliers||null;hist=Array.isArray(d.history)?d.history:null;cs=Array.isArray(d.cats)?d.cats:null;us=Array.isArray(d.usage)?d.usage:null;}
+      else throw 0;
+      askConfirm('現在のデータを読み込んだ内容で置き換えます。よろしいですか？',()=>{
+        items=its.map(x=>({...x,id:x.id||uid()}));
+        if(sups)suppliers=sups;
+        if(hist){histLog=hist;saveHist();}
+        if(us){useLog=us;saveUse();pushAllUseFb();}
+        if(cs&&cs.length){cats=cs;saveCats();}
+        pushAllItemsFb();pushSupFb();
+        saveLocal();toast('読み込みました（'+items.length+'件）');
+      },'置き換える');
+    }catch(err){toast('ファイルを読み込めませんでした');}
+    e.target.value='';
+  };
+  r.readAsText(f);
+}
+function restoreInit(){
+  askConfirm('初期リスト（タカビシ食品・高知食糧・HAMAYA の全品目）で現在のデータを置き換えます。よろしいですか？',()=>{
+    items=clean(INIT.items);suppliers=clean(INIT.suppliers);
+    pushAllItemsFb();pushSupFb();saveLocal();toast('初期リストを復元しました');
+  },'復元する');
+}
+function clearAll(){
+  askConfirm('全データ（品目・仕入先・履歴・使用ログ）を削除します。取り消せません。よろしいですか？',()=>{
+    items=[];suppliers={};histLog=[];useLog=[];lastUse=null;saveHist();saveUse();
+    pushAllItemsFb();pushSupFb();pushAllUseFb();saveLocal();toast('削除しました');
+  },'全て削除');
+}
+function renderSettingsInfo(){
+  $('itemCount').textContent=items.length;
+  $('unkCount').textContent=unknownItems().length;
+  const t=items.map(i=>i.updatedAt).filter(Boolean).sort(),last=t[t.length-1];
+  $('lastUpdate').textContent=last?new Date(last).toLocaleString('ja-JP'):'—';
+  $('lastBackup').textContent=meta.lastBackupAt?new Date(meta.lastBackupAt).toLocaleString('ja-JP'):'未実施';
+}
+
+/* ============ ビュー切替 ============ */
+function showView(v){
+  ['stock','use','order','settings'].forEach(x=>{$('view-'+x).style.display=x===v?'block':'none';$('nav-'+x).classList.toggle('active',x===v);});
+  $('fab').style.display=v==='stock'?'flex':'none';
+  if(v==='order')renderOrder(); /* 注文数の編集(orderEdits)は発注確定まで保持 */
+  if(v==='use')renderUse();
+  window.scrollTo(0,0);
+}
+function setCat(c){activeCat=c;renderChips();renderStock();}
+
+/* ============ イベント（クリック委譲：onclick文字列埋め込みを廃止） ============ */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const act=el.dataset.act,id=el.dataset.id;
+  switch(act){
+    case 'view': showView(el.dataset.view);break;
+    case 'cat': setCat(el.dataset.cat);break;
+    case 'minus': adjust(id,-1);break;
+    case 'plus': adjust(id,1);break;
+    case 'qedit': openQtySheet(id);break;
+    case 'edit': openForm(id);break;
+    case 'copy': copyOrder(+el.dataset.gi);break;
+    case 'print': printOrder(+el.dataset.gi);break;
+    case 'ordered': markOrdered(+el.dataset.gi);break;
+    case 'receive': receiveGroup(el.dataset.sup);break;
+    case 'cancelpending': cancelPending(id);break;
+    case 'editsup': openSupplier(el.dataset.name);break;
+    case 'hist': openHistory(+el.dataset.i);break;
+    case 'addcat': addCat();break;
+    case 'delcat': removeCat(el.dataset.cat);break;
+    case 'day': {const d=+el.dataset.d;if(supDaysSel.has(d))supDaysSel.delete(d);else supDaysSel.add(d);renderDayChips();break;}
+    case 'tana-all': startTana('all');break;
+    case 'tana-unknown': startTana('unknown');break;
+    case 'use': useItem(id);break;
+    case 'undouse': undoLastUse();break;
+    case 'a2hs-dismiss': e.stopPropagation();meta.a2hsDismissed=1;saveMeta();render();break;
+  }
+});
+document.addEventListener('change',e=>{
+  if(e.target.classList.contains('oqtyinput'))setOrderQty(e.target.dataset.id,e.target.value,+e.target.dataset.gi);
+});
+$('searchInput').addEventListener('input',e=>{search=e.target.value;renderStock();});
+$('useSearch').addEventListener('input',e=>{useSearch=e.target.value;renderUse();});
+$('shareCodeBtn').addEventListener('click',genShareCode);
+$('joinBtn').addEventListener('click',joinShare);
+/* 静的ボタン */
+$('fab').addEventListener('click',()=>openForm());
+$('formCancelBtn').addEventListener('click',closeForm);
+$('formSaveBtn').addEventListener('click',saveItem);
+$('deleteBtn').addEventListener('click',deleteItem);
+$('addSupBtn').addEventListener('click',()=>openSupplier());
+$('supCancelBtn').addEventListener('click',closeSupplier);
+$('supSaveBtn').addEventListener('click',saveSupplier);
+$('supDeleteBtn').addEventListener('click',deleteSupplier);
+$('exportBtn').addEventListener('click',exportData);
+$('importBtn').addEventListener('click',()=>$('importFile').click());
+$('importFile').addEventListener('change',importData);
+$('restoreBtn').addEventListener('click',restoreInit);
+$('clearBtn').addEventListener('click',clearAll);
+$('fbOnBtn').addEventListener('click',enableSharing);
+$('fbOffBtn').addEventListener('click',disableSharing);
+$('q-unset').addEventListener('click',()=>saveQty(true));
+$('q-cancel').addEventListener('click',closeQty);
+$('q-save').addEventListener('click',()=>saveQty(false));
+$('q-input').addEventListener('keydown',e=>{if(e.key==='Enter')saveQty(false);});
+$('t-prev').addEventListener('click',()=>nextTanaSlot(-1));
+$('t-skip').addEventListener('click',()=>nextTanaSlot(1));
+$('t-next').addEventListener('click',tanaSave);
+$('t-input').addEventListener('keydown',e=>{if(e.key==='Enter')tanaSave();});
+$('t-close').addEventListener('click',closeTana);
+$('h-close').addEventListener('click',closeHist);
+$('h-copy').addEventListener('click',()=>{copyText($('h-text').value).then(()=>toast('コピーしました')).catch(()=>toast('コピーできませんでした'));});
+$('c-cancel').addEventListener('click',closeConfirm);
+$('c-ok').addEventListener('click',()=>{const cb=confirmCb;closeConfirm();if(cb)cb();});
+/* 背景タップで閉じる */
+[['formOverlay',closeForm],['supOverlay',closeSupplier],['qtyOverlay',closeQty],['histOverlay',closeHist],['confirmOverlay',closeConfirm]].forEach(([id,fn])=>{
+  $(id).addEventListener('click',e=>{if(e.target.id===id)fn();});
+});
+/* 棚卸しは誤タップで閉じない（終了ボタンのみ） */
+
+/* ============ 起動 ============ */
+loadAll();render();autoResume();
+</script>
+<!-- v2.1 -->
+</body>
+</html>

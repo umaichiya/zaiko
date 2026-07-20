@@ -180,6 +180,19 @@
       <button class="btn ghost block" style="margin-top:10px" id="addSupBtn">＋ 仕入先を追加</button>
     </div>
     <div class="settings-sec">
+      <h3>発注書の差出人（自店情報）</h3>
+      <p>発注画面の「🖨 印刷」で出る注文書に印字されます。</p>
+      <div class="row2">
+        <div class="field"><label>店名</label><input id="shop-name" autocomplete="off"></div>
+        <div class="field"><label>TEL</label><input id="shop-tel" inputmode="tel" autocomplete="off"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>住所</label><input id="shop-addr" autocomplete="off"></div>
+        <div class="field"><label>FAX</label><input id="shop-fax" inputmode="tel" autocomplete="off"></div>
+      </div>
+      <button class="btn primary block" id="shopSaveBtn">差出人情報を保存</button>
+    </div>
+    <div class="settings-sec">
       <h3>データのバックアップ</h3>
       <p>在庫・仕入先・発注履歴をファイルに保存できます。<b>週1回の書き出しをおすすめします</b>（スマホのブラウザデータは自動削除されることがあります）。</p>
       <div style="display:flex;gap:8px;">
@@ -253,7 +266,7 @@
       </div>
       <p style="margin-top:10px;">品目数: <b id="itemCount">0</b> ／ 残数未入力: <b id="unkCount">0</b> ／ 最終更新: <span id="lastUpdate">—</span></p>
     </div>
-    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v2.1</p>
+    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v2.6</p>
   </section>
 </main>
 <button class="fab" id="fab">＋</button>
@@ -570,6 +583,7 @@ function closeConfirm(){$('confirmOverlay').classList.remove('show');confirmCb=n
 function loadAll(){
   try{cats=JSON.parse(localStorage.getItem(LS_CATS))||cats;}catch(e){}
   try{meta=JSON.parse(localStorage.getItem(LS_META))||{};}catch(e){meta={};}
+  if(!meta.shop)meta.shop={name:"お弁当 うまいち屋",addr:"高知市元町44",tel:"088-855-4607",fax:"088-855-4608"};
   try{histLog=JSON.parse(localStorage.getItem(LS_HIST))||[];}catch(e){histLog=[];}
   try{useLog=JSON.parse(localStorage.getItem(LS_USE))||[];}catch(e){useLog=[];}
   const rawI=localStorage.getItem(LS_KEY), rawS=localStorage.getItem(LS_SUP);
@@ -675,8 +689,9 @@ async function autoResume(){
 function statusOf(it){
   if(isUnset(it.quantity))return 'unknown';
   const q=Number(it.quantity)||0,m=Number(it.minStock)||0;
+  if(m<=0)return 'ok'; /* 最低数0・未設定＝普段は発注しない品目（判定対象外） */
   if(q<=0)return 'out';
-  if(m>0&&q<=m)return 'low';
+  if(q<m)return 'low'; /* 最低数と同数はOK、下回ったら要発注 */
   return 'ok';
 }
 function lowItems(){return items.filter(it=>{if(it.pending)return false;const s=statusOf(it);return s==='out'||s==='low';});}
@@ -906,12 +921,159 @@ function copyOrder(gi){
   const ta=$('ordtext-'+gi);if(!ta)return;
   copyText(ta.value).then(()=>toast('コピーしました')).catch(()=>toast('コピーできませんでした'));
 }
-function printOrder(gi){
-  const ta=$('ordtext-'+gi);if(!ta)return;
+function shopInfo(){return Object.assign({name:'',addr:'',tel:'',fax:''},meta.shop||{});}
+/* 仕入先ごとの注文書プロファイル（実際のFAX用紙に合わせた様式） */
+const PRINT_PROFILES={
+  'タカビシ食品':{type:'cross',custCode:'1150953',custTel:'088-873-1082',vendorTanto:'景山 貴充'},
+  '高知食糧株式会社':{type:'cross',custCode:'102270000',custTel:'088-855-4607',vendorTanto:'野中 大輔'},
+  '翔栄興産株式会社':{type:'shoei',senderFax:'088-881-7555',senderTanto:'眞鍋'},
+  'HAMAYA':{type:'hamaya',dispName:'ハマヤ（株）高知営業所',vendorTanto:'小橋 様'}
+};
+function wareki(d){return `令和${d.getFullYear()-2018}年${d.getMonth()+1}月${d.getDate()}日`;}
+function openPrint(html){
   const w=window.open('','_blank');
   if(!w){toast('ポップアップがブロックされました');return;}
-  w.document.write('<pre style="font-family:sans-serif;font-size:15px;line-height:1.8;padding:20px;">'+ta.value.replace(/</g,'&lt;')+'</pre>');
-  w.document.close();w.focus();w.print();
+  w.document.write(html);w.document.close();w.focus();
+  setTimeout(()=>{try{w.print();}catch(e){}},300);
+}
+const PRINT_CSS=`body{font-family:'Yu Gothic','Hiragino Kaku Gothic ProN',sans-serif;color:#000;margin:18px;font-size:13px;}
+  h1{text-align:center;font-size:21px;letter-spacing:12px;margin:0 0 12px;}
+  table{border-collapse:collapse;width:100%;}
+  th,td{border:1px solid #000;padding:5px 6px;}
+  th{background:#eee;font-size:12px;}
+  @media print{body{margin:8mm;}}`;
+/* --- クロスオーダー形式（タカビシ・高知食糧）: 商品CD一覧に数量記入 --- */
+function buildCrossHtml(grp,prof){
+  const info=grp.info,shop=shopInfo(),n=nextOrder(info);
+  const dd=n?n.del:new Date();
+  const qmap={};grp.items.forEach(it=>{const q=orderQtyFor(it);if(q>0)qmap[it.id]=q;});
+  const all=items.filter(i=>(i.supplier||'')===grp.sup)
+    .sort((a,b)=>(a.category||'').localeCompare(b.category||'','ja')||(a.name||'').localeCompare(b.name||'','ja'));
+  const half=Math.ceil(all.length/2);
+  const mk=list=>`<table><tr><th style="width:58px">商品CD</th><th>商品名</th><th style="width:46px">数量</th><th style="width:40px">単位</th></tr>`+
+    list.map(it=>`<tr><td style="font-size:10px;color:#444">${esc(it.code||'')}</td><td style="font-size:11px">${esc(it.name)}</td><td style="text-align:center;font-size:15px;font-weight:bold">${qmap[it.id]?fmt(qmap[it.id]):''}</td><td style="text-align:center;font-size:11px">${esc(it.unit||'')}</td></tr>`).join('')+`</table>`;
+  return `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>注文書 ${esc(grp.sup)}</title><style>${PRINT_CSS}
+    .faxline{font-size:15px;font-weight:bold;margin-bottom:6px;}
+    .boxes{display:flex;gap:0;border:2px solid #000;margin-bottom:8px;}
+    .box{flex:1;padding:6px 10px;font-size:12px;line-height:1.6;}
+    .box+.box{border-left:1px solid #000;}
+    .daterow{border:2px solid #000;border-top:none;margin:-8px 0 10px;padding:6px 10px;font-size:14px;font-weight:bold;}
+    .cols{display:flex;gap:10px;align-items:flex-start;}
+    .cols>div{flex:1;}
+    .biko{border:1px solid #000;margin-top:10px;padding:6px 10px;min-height:34px;font-size:12px;}
+  </style></head><body>
+  <h1>注 文 書</h1>
+  <div class="faxline">FAX番号：${esc(info.fax||'')}</div>
+  <div class="boxes">
+    <div class="box"><b>注文先</b>　${esc(grp.sup)}<br>TEL：${esc(info.tel||'')}${prof.vendorTanto?`<br>担当：${esc(prof.vendorTanto)}`:''}</div>
+    <div class="box"><b>お届け先</b>：[ ${esc(prof.custCode||'')} ] ${esc(shop.name)}<br>TEL：${esc(prof.custTel||shop.tel||'')}</div>
+  </div>
+  <div class="daterow">配送希望日　　${dd.getMonth()+1} 月　${dd.getDate()} 日（${WD[dd.getDay()]}）</div>
+  <div class="cols"><div>${mk(all.slice(0,half))}</div><div>${mk(all.slice(half))}</div></div>
+  <div class="biko">備考：</div>
+  </body></html>`;
+}
+/* --- 翔栄興産様式: No/品名/グラム数/個数（切） --- */
+function buildShoeiHtml(grp,prof){
+  const info=grp.info,shop=shopInfo(),d=new Date(),n=nextOrder(info);
+  const list=grp.items.filter(it=>orderQtyFor(it)>0);
+  let rows='';
+  for(let i=0;i<Math.max(12,list.length);i++){
+    const it=list[i];
+    rows+=`<tr><td style="width:34px;text-align:center">${i+1}</td><td style="height:26px">${it?esc(it.name):''}</td><td style="width:90px;text-align:center"></td><td style="width:110px;text-align:center;font-size:16px;font-weight:bold">${it?fmt(orderQtyFor(it)):''}</td></tr>`;
+  }
+  return `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>注文書 ${esc(grp.sup)}</title><style>${PRINT_CSS}
+    .top{display:flex;justify-content:space-between;align-items:flex-start;}
+    .to{font-size:17px;font-weight:bold;margin-top:8px;}
+    .tofax{font-size:13px;margin:6px 0 12px;}
+    .from{font-size:12px;line-height:1.8;text-align:left;}
+    .nouki{border:2px solid #000;display:inline-block;padding:6px 14px;margin:8px 0 10px;font-size:15px;font-weight:bold;}
+    .biko{border:1px solid #000;margin-top:12px;padding:6px 10px;min-height:40px;font-size:12px;}
+  </style></head><body>
+  <h1>注 文 書</h1>
+  <div style="text-align:right;font-size:13px;">${wareki(d)}</div>
+  <div class="top">
+    <div><div class="to">${esc(grp.sup)}　　御中</div><div class="tofax">FAX：${esc(info.fax||'')}</div></div>
+    <div class="from">${esc(shop.name)}<br>${esc(shop.addr)}<br>FAX：${esc(prof.senderFax||shop.fax||'')}<br>担当者：${esc(prof.senderTanto||'')}</div>
+  </div>
+  <div>下記の通り注文致します。</div>
+  <div class="nouki">納期　　${n?`${n.del.getMonth()+1}／${n.del.getDate()}　（${WD[n.del.getDay()]}）`:'　　／　　'}</div>
+  <table><tr><th style="width:34px">No.</th><th>品名</th><th style="width:90px">グラム数</th><th style="width:110px">個数（切）</th></tr>${rows}</table>
+  <div class="biko">備考：よろしくお願いいたします</div>
+  </body></html>`;
+}
+/* --- HAMAYA様式: 品名・発注数の2列表（全品目一覧に記入） --- */
+function buildHamayaHtml(grp,prof){
+  const info=grp.info,shop=shopInfo(),d=new Date(),n=nextOrder(info);
+  const qmap={};grp.items.forEach(it=>{const q=orderQtyFor(it);if(q>0)qmap[it.id]=q;});
+  const all=items.filter(i=>(i.supplier||'')===grp.sup)
+    .sort((a,b)=>(a.category||'').localeCompare(b.category||'','ja')||(a.name||'').localeCompare(b.name||'','ja'));
+  const half=Math.ceil(all.length/2);
+  const L=all.slice(0,half),R=all.slice(half);
+  const cell=it=>it?`<td>${esc(it.name)}</td><td class="q">${qmap[it.id]!=null?fmt(qmap[it.id]):''}<span class="u">${qmap[it.id]!=null?' '+esc(it.unit||''):''}</span></td>`:'<td></td><td class="q"></td>';
+  let rows='';
+  for(let i=0;i<half;i++)rows+=`<tr>${cell(L[i])}${cell(R[i])}</tr>`;
+  return `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>注文書 ${esc(grp.sup)}</title><style>${PRINT_CSS}
+    .top{display:flex;justify-content:space-between;align-items:flex-start;}
+    .to{font-size:17px;font-weight:bold;margin-top:6px;}
+    .tosub{font-size:13px;margin-top:6px;line-height:1.8;}
+    .from{font-size:12px;line-height:1.8;text-align:left;}
+    .dt{text-align:right;font-size:13px;margin-bottom:4px;}
+    .nouhin{border:1px solid #000;display:inline-block;margin:10px 0;font-size:14px;}
+    .nouhin span{display:inline-block;padding:6px 14px;}
+    .nouhin span+span{border-left:1px solid #000;font-weight:bold;}
+    td.q{width:80px;text-align:center;font-size:17px;font-weight:bold;}
+    td.q .u{font-size:11px;font-weight:normal;color:#444;}
+    td{height:24px;font-size:13px;}
+  </style></head><body>
+  <h1>注 文 書</h1>
+  <div class="top">
+    <div><div class="to">${esc(prof.dispName||grp.sup)}　　御中</div>
+      <div class="tosub">${prof.vendorTanto?`ご担当：${esc(prof.vendorTanto)}<br>`:''}FAX：${esc(info.fax||'')}</div></div>
+    <div><div class="dt">${d.getMonth()+1}　／　${d.getDate()}　（${WD[d.getDay()]}）</div>
+      <div class="from">${esc(shop.name)}<br>${esc(shop.addr)}<br>${shop.tel?`TEL：${esc(shop.tel)}<br>`:''}${shop.fax?`FAX：${esc(shop.fax)}<br>`:''}担当者：</div></div>
+  </div>
+  <div>下記の通り注文いたします</div>
+  <div class="nouhin"><span>${n?`${n.del.getMonth()+1}　／　${n.del.getDate()}　（${WD[n.del.getDay()]}）`:'　　／　　（　）'}</span><span>納品分</span></div>
+  <table><tr><th>品名</th><th style="width:80px">発注数</th><th>品名</th><th style="width:80px">発注数</th></tr>${rows}</table>
+  </body></html>`;
+}
+/* --- 自由形式（HAMAYAほか） --- */
+function buildGenericHtml(grp){
+  const info=grp.info,shop=shopInfo(),d=new Date(),n=nextOrder(info);
+  const delTxt=n?`${n.del.getMonth()+1}/${n.del.getDate()}（${WD[n.del.getDay()]}）納品分`:'　　／　　納品分';
+  const rows=grp.items.map(it=>{
+    const q=orderQtyFor(it);if(q<=0)return'';
+    return `<tr><td style="width:72px;font-size:11px;color:#444">${esc(it.code||'')}</td><td>${esc(it.name)}</td><td style="width:72px;text-align:center;font-size:17px;font-weight:bold">${fmt(q)}</td><td style="width:52px;text-align:center">${esc(it.unit||'')}</td></tr>`;
+  }).join('');
+  return `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>注文書 ${esc(grp.sup)}</title><style>${PRINT_CSS}
+    .head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:6px;}
+    .to{font-size:17px;font-weight:bold;border-bottom:1px solid #000;padding-bottom:2px;}
+    .tofax{font-size:13px;margin-top:6px;}
+    .from{font-size:12px;line-height:1.8;}
+    .date{border:1px solid #000;padding:6px 12px;margin:12px 0 4px;display:inline-block;}
+    .note{margin-top:14px;font-size:12px;color:#333;}
+  </style></head><body>
+  <h1>注 文 書</h1>
+  <div class="head">
+    <div><div class="to">${esc(grp.sup)}　御中</div>${info.fax?`<div class="tofax">FAX：${esc(info.fax)}</div>`:''}</div>
+    <div class="from">${esc(shop.name)}<br>${esc(shop.addr)}<br>${shop.tel?`TEL：${esc(shop.tel)}<br>`:''}${shop.fax?`FAX：${esc(shop.fax)}<br>`:''}担当者：</div>
+  </div>
+  <div>下記の通り注文いたします。</div>
+  <div class="date">発注日：${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）　　${delTxt}</div>
+  <table><tr><th>商品CD</th><th>品名</th><th>発注数</th><th>単位</th></tr>${rows}</table>
+  <div class="note">※数量・規格にご不明な点がありましたら上記までご連絡ください。</div>
+  </body></html>`;
+}
+function printOrder(gi){
+  const grp=orderGroupsArr[gi];if(!grp)return;
+  const prof=PRINT_PROFILES[grp.sup]||{type:'generic'};
+  let html;
+  if(prof.type==='cross')html=buildCrossHtml(grp,prof);
+  else if(prof.type==='shoei')html=buildShoeiHtml(grp,prof);
+  else if(prof.type==='hamaya')html=buildHamayaHtml(grp,prof);
+  else html=buildGenericHtml(grp);
+  openPrint(html);
 }
 function markOrdered(gi){
   const grp=orderGroupsArr[gi];if(!grp)return;
@@ -1349,6 +1511,11 @@ $('searchInput').addEventListener('input',e=>{search=e.target.value;renderStock(
 $('useSearch').addEventListener('input',e=>{useSearch=e.target.value;renderUse();});
 $('shareCodeBtn').addEventListener('click',genShareCode);
 $('joinBtn').addEventListener('click',joinShare);
+function fillShopForm(){const s=shopInfo();$('shop-name').value=s.name;$('shop-addr').value=s.addr;$('shop-tel').value=s.tel;$('shop-fax').value=s.fax;}
+$('shopSaveBtn').addEventListener('click',()=>{
+  meta.shop={name:$('shop-name').value.trim(),addr:$('shop-addr').value.trim(),tel:$('shop-tel').value.trim(),fax:$('shop-fax').value.trim()};
+  saveMeta();toast('差出人情報を保存しました');
+});
 /* 静的ボタン */
 $('fab').addEventListener('click',()=>openForm());
 $('formCancelBtn').addEventListener('click',closeForm);
@@ -1385,7 +1552,7 @@ $('c-ok').addEventListener('click',()=>{const cb=confirmCb;closeConfirm();if(cb)
 /* 棚卸しは誤タップで閉じない（終了ボタンのみ） */
 
 /* ============ 起動 ============ */
-loadAll();render();autoResume();
+loadAll();render();fillShopForm();autoResume();
 </script>
 <!-- v2.1 -->
 </body>

@@ -193,13 +193,19 @@
       <button class="btn primary block" id="shopSaveBtn">差出人情報を保存</button>
     </div>
     <div class="settings-sec">
-      <h3>データのバックアップ</h3>
-      <p>在庫・仕入先・発注履歴をファイルに保存できます。<b>週1回の書き出しをおすすめします</b>（スマホのブラウザデータは自動削除されることがあります）。</p>
+      <h3>設定のバックアップ</h3>
+      <p>日々の在庫は共有(クラウド)に自動保存されます。ここでのバックアップは、<b>品目・仕入先・最低在庫などの設定を守るため</b>のものです。設定を変えた時だけ取れば十分です。</p>
+      <button class="btn primary block" id="copyBackupBtn" style="margin-bottom:8px;">📋 バックアップをコピー（LINE・メモに貼る）</button>
       <div style="display:flex;gap:8px;">
-        <button class="btn ghost" style="flex:1" id="exportBtn">⬇ 書き出し</button>
-        <button class="btn ghost" style="flex:1" id="importBtn">⬆ 読み込み</button>
+        <button class="btn ghost" style="flex:1" id="exportBtn">⬇ ファイルに書き出し</button>
+        <button class="btn ghost" style="flex:1" id="importBtn">⬆ ファイルから読み込み</button>
       </div>
       <input type="file" id="importFile" accept="application/json" style="display:none">
+      <details style="margin-top:10px;">
+        <summary>コピーしたバックアップから戻す</summary>
+        <textarea id="pasteBackup" rows="4" placeholder="コピーしたバックアップ（{ から始まる文字列）を貼り付け" style="width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:12px;font-family:ui-monospace,monospace;"></textarea>
+        <button class="btn ghost block" id="pasteRestoreBtn">貼り付けた内容で復元</button>
+      </details>
       <p style="margin:10px 0 0;">最終バックアップ: <b id="lastBackup">未実施</b></p>
     </div>
     <div class="settings-sec">
@@ -266,7 +272,7 @@
       </div>
       <p style="margin-top:10px;">品目数: <b id="itemCount">0</b> ／ 残数未入力: <b id="unkCount">0</b> ／ 最終更新: <span id="lastUpdate">—</span></p>
     </div>
-    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v2.6</p>
+    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.0</p>
   </section>
 </main>
 <button class="fab" id="fab">＋</button>
@@ -359,6 +365,7 @@
     <input type="hidden" id="s-orig">
     <div class="field"><label>仕入先名 <span style="color:var(--warn)">*</span></label><input id="s-name" placeholder="例：タカビシ食品" autocomplete="off"></div>
     <div class="field"><label>WEB注文URL（任意）</label><input id="s-web" placeholder="https://…" autocomplete="off"></div>
+    <div class="field"><label>WEBログインコード（任意）</label><input id="s-login" inputmode="numeric" placeholder="例：3887" autocomplete="off"><div class="hint">発注画面に「🔑 コード」ボタンで表示・コピーできます</div></div>
     <div class="row2">
       <div class="field"><label>FAX番号（任意）</label><input id="s-fax" inputmode="tel" placeholder="05037373887" autocomplete="off"></div>
       <div class="field"><label>TEL（任意）</label><input id="s-tel" inputmode="tel" placeholder="0888…" autocomplete="off"></div>
@@ -461,8 +468,8 @@
 /* ============ 初期データ（2026-07-13時点の実リスト） ============ */
 const INIT = {
   suppliers: {
-    "タカビシ食品": {"fax":"05037373887","web":"https://once-store.xorder.jp/home?order_sheet_disposable_hash=2f11edaed4aff9e57e0de4000fbcae3610c28f486740e29dc057f524445b57cd","tel":"0888835212","note":"クロスオーダー（FAXまたはWEB注文）","deliveryDays":[2,5],"leadDays":1},
-    "高知食糧株式会社": {"fax":"05037374076","web":"","tel":"0888405000","note":"担当:野中大輔／前日注文・配達日指定なし（クロスオーダー）","deliveryDays":[],"leadDays":1},
+    "タカビシ食品": {"fax":"05037373887","web":"https://once-store.xorder.jp/home?order_sheet_disposable_hash=2f11edaed4aff9e57e0de4000fbcae3610c28f486740e29dc057f524445b57cd","loginCode":"3887","tel":"0888835212","note":"クロスオーダー（FAXまたはWEB注文）","deliveryDays":[2,5],"leadDays":1},
+    "高知食糧株式会社": {"fax":"05037374076","web":"https://once-store.xorder.jp/home?order_sheet_disposable_hash=2f11edaed4aff9e57e0de4000fbcae3610c28f486740e29dc057f524445b57cd","loginCode":"4067","tel":"0888405000","note":"担当:野中大輔／前日注文・配達日指定なし（クロスオーダー）","deliveryDays":[],"leadDays":1},
     "HAMAYA": {"fax":"","web":"","tel":"","note":"木曜発注・金曜納品／FAX番号は要登録","deliveryDays":[5],"leadDays":1}
   },
   items: [
@@ -608,6 +615,7 @@ function saveHist(){histLog=histLog.slice(0,50);localStorage.setItem(LS_HIST,JSO
 function saveUse(){useLog=useLog.slice(0,1000);localStorage.setItem(LS_USE,JSON.stringify(useLog));}
 function saveCats(){localStorage.setItem(LS_CATS,JSON.stringify(cats));}
 function saveMeta(){localStorage.setItem(LS_META,JSON.stringify(meta));}
+function markDirty(){if(!meta.settingsDirty){meta.settingsDirty=1;saveMeta();}}
 function saveLocal(){persist();render();}
 
 /* ============ Firebase 共有（品目単位で同期） ============ */
@@ -793,12 +801,10 @@ function renderBanners(){
     ab.innerHTML='<span>📱 共有ボタン→「ホーム画面に追加」で使うと、データが自動削除されにくくなります</span><span class="x" data-act="a2hs-dismiss">✕</span>';
     ab.onclick=null;
   }else ab.style.display='none';
-  /* バックアップリマインド（7日） */
+  /* バックアップ案内：品目・仕入先・カテゴリを変更した時だけ表示 */
   const bb=$('backupBanner');
-  const week=7*86400000;
-  const needBackup=items.length>0&&(!meta.lastBackupAt||Date.now()-new Date(meta.lastBackupAt).getTime()>week);
-  if(needBackup){bb.style.display='';bb.className='banner info';
-    bb.innerHTML='<span>💾 バックアップが7日以上前です。設定→書き出しで保存を</span><span style="margin-left:auto;font-size:12px;">設定へ ›</span>';
+  if(meta.settingsDirty){bb.style.display='';bb.className='banner info';
+    bb.innerHTML='<span>💾 品目や仕入先を変更しました。設定のバックアップを取ると安心です</span><span style="margin-left:auto;font-size:12px;">設定へ ›</span>';
     bb.onclick=()=>showView('settings');}
   else bb.style.display='none';
   /* 本日締切 */
@@ -851,7 +857,12 @@ function renderOrder(){
       const rows=g.map(it=>`<div class="order-item">
         <div style="flex:1;min-width:0">
           <div class="oname">${esc(it.name)}</div>
-          <div class="ostat">発注 <b>${fmt(it.pending.qty)}</b>${esc(it.unit||'')} ・ ${shortDate(it.pending.date)}発注</div>
+          <div class="ostat">${shortDate(it.pending.date)}発注 ・ 数量は入荷前に修正できます</div>
+        </div>
+        <div class="oqtybox">
+          <div class="olab">発注数</div>
+          <input class="oqtyinput pqtyinput" type="number" inputmode="decimal" min="0" step="any" value="${fmt(it.pending.qty)}" data-id="${esc(it.id)}">
+          <div class="olab">${esc(it.unit||'')}</div>
         </div>
         <button class="btn ghost sm" data-act="cancelpending" data-id="${esc(it.id)}">取消</button>
       </div>`).join('');
@@ -878,6 +889,7 @@ function renderOrder(){
     orderGroupsArr.push({sup,info,items:g});
     let btns='';
     if(info.web)btns+=`<a class="btn primary sm" href="${esc(info.web)}" target="_blank" rel="noopener">🌐 WEB注文</a>`;
+    if(info.loginCode)btns+=`<button class="btn ghost sm" data-act="logincode" data-code="${esc(info.loginCode)}">🔑 コード ${esc(info.loginCode)}</button>`;
     if(info.tel)btns+=`<a class="btn ghost sm" href="tel:${esc(info.tel)}">📞</a>`;
     if(info.fax)btns+=`<span class="btn ghost sm" style="cursor:default">FAX ${esc(info.fax)}</span>`;
     btns+=`<button class="btn ghost sm" data-act="copy" data-gi="${gi}">📋 コピー</button>`;
@@ -933,8 +945,16 @@ function wareki(d){return `令和${d.getFullYear()-2018}年${d.getMonth()+1}月$
 function openPrint(html){
   const w=window.open('','_blank');
   if(!w){toast('ポップアップがブロックされました');return;}
+  /* プレビュー上部に操作バーを差し込む（印刷キャンセルでも戻れるように） */
+  const bar=`<div class="noprint" style="position:sticky;top:0;z-index:9999;display:flex;gap:8px;justify-content:space-between;align-items:center;background:#0f766e;color:#fff;padding:10px 14px;font-family:sans-serif;">
+    <button onclick="window.close()" style="background:#fff;color:#0f766e;border:none;border-radius:8px;padding:8px 14px;font-size:14px;font-weight:bold;cursor:pointer;">✕ 閉じる（アプリに戻る）</button>
+    <span style="font-size:13px;opacity:.9;">印刷／FAX後はこのボタンで閉じてください</span>
+    <button onclick="window.print()" style="background:#fff;color:#0f766e;border:none;border-radius:8px;padding:8px 14px;font-size:14px;font-weight:bold;cursor:pointer;">🖨 印刷</button>
+  </div>`;
+  html=html.replace('</head>','<style>@media print{.noprint{display:none!important;}}</style></head>')
+           .replace('<body>','<body>'+bar);
   w.document.write(html);w.document.close();w.focus();
-  setTimeout(()=>{try{w.print();}catch(e){}},300);
+  setTimeout(()=>{try{w.print();}catch(e){}},400);
 }
 const PRINT_CSS=`body{font-family:'Yu Gothic','Hiragino Kaku Gothic ProN',sans-serif;color:#000;margin:18px;font-size:13px;}
   h1{text-align:center;font-size:21px;letter-spacing:12px;margin:0 0 12px;}
@@ -1137,13 +1157,14 @@ function openSupplier(name){
     $('s-orig').value=name;
     $('s-name').value=name;
     $('s-web').value=i.web||'';
+    $('s-login').value=i.loginCode||'';
     $('s-fax').value=i.fax||'';
     $('s-tel').value=i.tel||'';
     $('s-note').value=i.note||'';
     $('s-lead').value=(i.leadDays==null?'':i.leadDays);
     supDaysSel=new Set(i.deliveryDays||[]);
     del.style.display='block';
-  }else{['s-orig','s-name','s-web','s-fax','s-tel','s-note','s-lead'].forEach(i=>$(i).value='');
+  }else{['s-orig','s-name','s-web','s-login','s-fax','s-tel','s-note','s-lead'].forEach(i=>$(i).value='');
     $('supTitle').textContent='仕入先を追加';supDaysSel=new Set();del.style.display='none';}
   renderDayChips();ov.classList.add('show');
 }
@@ -1153,14 +1174,14 @@ function saveSupplier(){
   const orig=$('s-orig').value;
   if(orig&&orig!==name){delete suppliers[orig];items.forEach(it=>{if(it.supplier===orig){it.supplier=name;pushItemFb(it);}});}
   const leadRaw=$('s-lead').value.trim();
-  suppliers[name]={web:$('s-web').value.trim(),fax:$('s-fax').value.trim(),tel:$('s-tel').value.trim(),note:$('s-note').value.trim(),
+  suppliers[name]={web:$('s-web').value.trim(),loginCode:$('s-login').value.trim(),fax:$('s-fax').value.trim(),tel:$('s-tel').value.trim(),note:$('s-note').value.trim(),
     deliveryDays:Array.from(supDaysSel).sort(),leadDays:leadRaw===''?1:Math.max(0,parseInt(leadRaw)||0)};
-  pushSupFb();saveLocal();closeSupplier();toast('保存しました');
+  markDirty();pushSupFb();saveLocal();closeSupplier();toast('保存しました');
 }
 function deleteSupplier(){
   const orig=$('s-orig').value;if(!orig)return;
   askConfirm(`仕入先「${orig}」を削除しますか？（品目は残ります）`,()=>{
-    delete suppliers[orig];pushSupFb();saveLocal();closeSupplier();toast('削除しました');
+    markDirty();delete suppliers[orig];pushSupFb();saveLocal();closeSupplier();toast('削除しました');
   },'削除する');
 }
 
@@ -1218,12 +1239,12 @@ function saveItem(){
   if(id){it=items.find(i=>i.id===id);Object.assign(it,data);}
   else{it={id:uid(),pending:null,lastOrderQty:0,...data};items.push(it);}
   pushItemFb(it);
-  saveLocal();closeForm();toast(id?'更新しました':'追加しました');
+  markDirty();saveLocal();closeForm();toast(id?'更新しました':'追加しました');
 }
 function deleteItem(){
   const id=$('f-id').value,it=items.find(i=>i.id===id);if(!it)return;
   askConfirm(`「${it.name}」を削除しますか？`,()=>{
-    items=items.filter(i=>i.id!==id);removeItemFb(id);saveLocal();closeForm();toast('削除しました');
+    markDirty();items=items.filter(i=>i.id!==id);removeItemFb(id);saveLocal();closeForm();toast('削除しました');
   },'削除する');
 }
 
@@ -1409,42 +1430,55 @@ function addCat(){
   const inp=$('newCatName'),v=inp.value.trim();
   if(!v){toast('カテゴリ名を入力してください');return;}
   if(cats.includes(v)){toast('同名のカテゴリがあります');return;}
-  cats.push(v);saveCats();inp.value='';render();toast('追加しました');
+  cats.push(v);saveCats();markDirty();inp.value='';render();toast('追加しました');
 }
 function removeCat(c){
   if(items.some(i=>i.category===c)){toast('使用中のカテゴリは削除できません');return;}
-  cats=cats.filter(x=>x!==c);saveCats();
+  cats=cats.filter(x=>x!==c);saveCats();markDirty();
   if(activeCat===c)activeCat='すべて';
   render();toast('削除しました');
 }
 
 /* ============ バックアップ・復元 ============ */
+function backupJson(){return JSON.stringify({version:2,suppliers,items,history:histLog,usage:useLog,cats},null,2);}
+function markBackupDone(){meta.lastBackupAt=now();meta.settingsDirty=0;saveMeta();render();}
 function exportData(){
-  const blob=new Blob([JSON.stringify({version:2,suppliers,items,history:histLog,usage:useLog,cats},null,2)],{type:'application/json'});
+  const blob=new Blob([backupJson()],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='zaiko_'+new Date().toISOString().slice(0,10)+'.json';a.click();
-  meta.lastBackupAt=now();saveMeta();render();toast('書き出しました');
+  markBackupDone();toast('書き出しました');
+}
+/* ワンタップ：バックアップ全文をコピー（LINE/メモに貼るだけ） */
+function copyBackup(){
+  copyText(backupJson()).then(()=>{markBackupDone();toast('バックアップをコピーしました。LINEやメモに貼って保存を');})
+    .catch(()=>toast('コピーできませんでした。「書き出し」をお使いください'));
+}
+function restoreFromText(text,onErr){
+  try{
+    const d=JSON.parse(text);let its,sups=null,hist=null,cs=null,us=null;
+    if(Array.isArray(d)){its=d;}
+    else if(d&&Array.isArray(d.items)){its=d.items;sups=d.suppliers||null;hist=Array.isArray(d.history)?d.history:null;cs=Array.isArray(d.cats)?d.cats:null;us=Array.isArray(d.usage)?d.usage:null;}
+    else throw 0;
+    askConfirm('現在のデータを読み込んだ内容で置き換えます。よろしいですか？',()=>{
+      items=its.map(x=>({...x,id:x.id||uid()}));
+      if(sups)suppliers=sups;
+      if(hist){histLog=hist;saveHist();}
+      if(us){useLog=us;saveUse();pushAllUseFb();}
+      if(cs&&cs.length){cats=cs;saveCats();}
+      meta.settingsDirty=0;saveMeta();
+      pushAllItemsFb();pushSupFb();
+      saveLocal();toast('読み込みました（'+items.length+'件）');
+    },'置き換える');
+  }catch(err){(onErr||(()=>toast('読み込めませんでした')))();}
 }
 function importData(e){
   const f=e.target.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{
-    try{
-      const d=JSON.parse(r.result);let its,sups=null,hist=null,cs=null,us=null;
-      if(Array.isArray(d)){its=d;}
-      else if(d&&Array.isArray(d.items)){its=d.items;sups=d.suppliers||null;hist=Array.isArray(d.history)?d.history:null;cs=Array.isArray(d.cats)?d.cats:null;us=Array.isArray(d.usage)?d.usage:null;}
-      else throw 0;
-      askConfirm('現在のデータを読み込んだ内容で置き換えます。よろしいですか？',()=>{
-        items=its.map(x=>({...x,id:x.id||uid()}));
-        if(sups)suppliers=sups;
-        if(hist){histLog=hist;saveHist();}
-        if(us){useLog=us;saveUse();pushAllUseFb();}
-        if(cs&&cs.length){cats=cs;saveCats();}
-        pushAllItemsFb();pushSupFb();
-        saveLocal();toast('読み込みました（'+items.length+'件）');
-      },'置き換える');
-    }catch(err){toast('ファイルを読み込めませんでした');}
-    e.target.value='';
-  };
+  r.onload=()=>{restoreFromText(r.result,()=>toast('ファイルを読み込めませんでした'));e.target.value='';};
   r.readAsText(f);
+}
+function pasteRestore(){
+  const t=$('pasteBackup').value.trim();
+  if(!t){toast('バックアップを貼り付けてください');return;}
+  restoreFromText(t,()=>toast('内容を読み取れませんでした。全文が貼れているか確認を'));
 }
 function restoreInit(){
   askConfirm('初期リスト（タカビシ食品・高知食糧・HAMAYA の全品目）で現在のデータを置き換えます。よろしいですか？',()=>{
@@ -1501,10 +1535,23 @@ document.addEventListener('click',e=>{
     case 'tana-unknown': startTana('unknown');break;
     case 'use': useItem(id);break;
     case 'undouse': undoLastUse();break;
+    case 'logincode': {const cd=el.dataset.code;copyText(cd).then(()=>toast('ログインコード '+cd+' をコピーしました')).catch(()=>toast('ログインコード：'+cd));break;}
     case 'a2hs-dismiss': e.stopPropagation();meta.a2hsDismissed=1;saveMeta();render();break;
   }
 });
 document.addEventListener('change',e=>{
+  if(e.target.classList.contains('pqtyinput')){
+    /* 入荷待ちの発注数を修正（登録間違いの訂正用） */
+    const it=items.find(i=>i.id===e.target.dataset.id);
+    if(it&&it.pending){
+      const n=parseFloat(e.target.value);
+      if(!isNaN(n)&&n>0){
+        it.pending.qty=Math.round(n*100)/100;it.updatedAt=now();
+        pushItemFb(it);saveLocal();toast('発注数を修正しました（入荷時はこの数が加算されます）');
+      }else{toast('1以上の数値を入力してください（不要なら「取消」）');render();}
+    }
+    return;
+  }
   if(e.target.classList.contains('oqtyinput'))setOrderQty(e.target.dataset.id,e.target.value,+e.target.dataset.gi);
 });
 $('searchInput').addEventListener('input',e=>{search=e.target.value;renderStock();});
@@ -1526,6 +1573,8 @@ $('supCancelBtn').addEventListener('click',closeSupplier);
 $('supSaveBtn').addEventListener('click',saveSupplier);
 $('supDeleteBtn').addEventListener('click',deleteSupplier);
 $('exportBtn').addEventListener('click',exportData);
+$('copyBackupBtn').addEventListener('click',copyBackup);
+$('pasteRestoreBtn').addEventListener('click',pasteRestore);
 $('importBtn').addEventListener('click',()=>$('importFile').click());
 $('importFile').addEventListener('change',importData);
 $('restoreBtn').addEventListener('click',restoreInit);

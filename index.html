@@ -37,6 +37,15 @@
   .search{flex:1; position:relative;}
   .search input{width:100%; padding:11px 12px 11px 36px; border:1px solid var(--line); border-radius:10px; font-size:15px; background:#fff;}
   .search svg{position:absolute; left:10px; top:11px; opacity:.45;}
+  .search input.hasmic{padding-right:44px;}
+  .micbtn{position:absolute; right:4px; top:4px; width:38px; height:38px; border:0; background:transparent;
+    font-size:19px; line-height:1; border-radius:9px; cursor:pointer; color:var(--sub);}
+  .micbtn:active{background:#f1f5f9;}
+  .micbtn.rec{background:var(--warn); color:#fff; animation:micpulse 1s infinite;}
+  @keyframes micpulse{0%,100%{opacity:1;}50%{opacity:.5;}}
+  .qnote{display:none; align-items:center; gap:8px; margin:-4px 0 8px; font-size:13px; color:var(--sub); flex-wrap:wrap;}
+  .qnote b{color:var(--txt);}
+  .qnote button{border:1px solid var(--line); background:#fff; border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer;}
   .toolrow{display:flex;gap:8px;margin-bottom:10px;}
   .chips{display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; -webkit-overflow-scrolling:touch;}
   .chip{white-space:nowrap; padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--sub); font-size:13px; font-weight:600; cursor:pointer;}
@@ -148,8 +157,10 @@
       <div class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
         <input type="search" id="searchInput" placeholder="品名・商品CDで検索…" autocomplete="off">
+        <button class="micbtn" id="micStock" type="button" title="音声で検索" style="display:none">🎤</button>
       </div>
     </div>
+    <div class="qnote" id="stockNote"></div>
     <div class="chips" id="catChips"></div>
     <div id="stockList"></div>
   </section>
@@ -161,8 +172,11 @@
       <div class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
         <input type="search" id="useSearch" placeholder="品名で検索…" autocomplete="off">
+        <button class="micbtn" id="micUse" type="button" title="音声で検索" style="display:none">🎤</button>
       </div>
     </div>
+    <div class="qnote" id="useNote"></div>
+    <div class="chips" id="useCatChips" style="margin-bottom:10px"></div>
     <div class="usegrid" id="useGrid"></div>
   </section>
   <!-- ============ 発注ビュー ============ -->
@@ -272,7 +286,7 @@
       </div>
       <p style="margin-top:10px;">品目数: <b id="itemCount">0</b> ／ 残数未入力: <b id="unkCount">0</b> ／ 最終更新: <span id="lastUpdate">—</span></p>
     </div>
-    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.0</p>
+    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.1</p>
   </section>
 </main>
 <button class="fab" id="fab">＋</button>
@@ -345,6 +359,11 @@
         <input id="f-step" type="number" inputmode="decimal" min="0" step="any" placeholder="1">
         <div class="hint">例：0.5 → ±0.5ずつ増減</div>
       </div>
+    </div>
+    <div class="field">
+      <label>よみ（かな・任意）</label>
+      <input id="f-yomi" placeholder="例：さといも　（音声検索・かな検索で使います）" autocomplete="off">
+      <div class="hint">漢字の品名でも、ここにかなを入れておくと「さといも」で見つかります（空欄でもOK）</div>
     </div>
     <div class="field">
       <label>メモ（任意）</label>
@@ -560,7 +579,7 @@ let lastUse=null;    // 直前の使用（取り消し用）
 let cats=['冷凍野菜','冷凍魚','調味料','その他'];
 let meta={};         // {lastBackupAt,a2hsDismissed}
 let fbApp=null,fbDb=null,fbItemsRef=null,fbSupRef=null,fbUseRef=null,sharing=false;
-let activeCat='すべて', search='', useSearch='';
+let activeCat='すべて', search='', useSearch='', useCat='すべて';
 let orderEdits={};   // {itemId: 注文数} 発注確定まで保持（画面を離れても消えない）
 let orderGroupsArr=[];
 
@@ -744,6 +763,132 @@ function render(){
 function renderSupplierDatalist(){
   $('suppliers').innerHTML=Object.keys(suppliers).map(s=>`<option value="${esc(s)}">`).join('');
 }
+/* ============ 品名のよみ（音声検索用・初期リストの品目に対応） ============ */
+const YOMI = {
+  "レンコンスライス M 500g":"れんこん 蓮根",
+  "笹がきごぼう 1kg":"ささがきごぼう ごぼう 牛蒡 ささがき",
+  "千切ごぼう 1kg":"せんぎりごぼう ごぼう 牛蒡 千切りごぼう",
+  "むき枝豆 500g":"むきえだまめ えだまめ 枝豆 エダマメ",
+  "(神)オクラカット 500g":"おくら オクラ",
+  "きぬさや 500g":"きぬさや 絹さや キヌサヤ",
+  "OKI.インゲン S 500g":"いんげん いんげん豆 インゲン",
+  "ブロッコリー(IQF) 500g":"ぶろっこりー ブロッコリー",
+  "京都興産.小松菜(カット)BOF 500g":"こまつな こまつ菜",
+  "oki.ほうれん草(カット) 1kg":"ほうれんそう ホウレンソウ",
+  "京都興産.チンゲン菜カット 500g":"ちんげんさい 青梗菜 チンゲンサイ",
+  "かぼちゃ(中国) 500g":"かぼちゃ 南瓜 カボチャ",
+  "里いも S 500g":"さといも 里芋 さと芋",
+  "神栄.千切りにんじん BOF 1kg":"せんぎりにんじん にんじん 人参 千切り人参",
+  "神栄.乱切り人参 500g":"らんぎりにんじん にんじん にんじん",
+  "京都興産.じゃがいも乱切 1kg":"じゃがいも ジャガイモ 馬鈴薯",
+  "神栄.人参銀杏切り 500g":"にんじんいちょうぎり にんじん にんじん いちょう切り",
+  "神栄.大根銀杏切り IQF 500g":"だいこんいちょうぎり だいこん だいこん いちょう切り",
+  "ノースイ.えのきカット 500g":"えのき えのきだけ えのき茸 エノキ",
+  "ノースイ.きのこミックス 500g":"きのこみっくす きのこ 茸",
+  "神栄.三色ピーマンスライス IQF 500g":"さんしょくぴーまん ぴーまん ピーマン パプリカ",
+  "OKI.シャトーキャロット 500g":"しゃとーきゃろっと にんじん 人参",
+  "スーパースイートホールコーン 1k":"ほーるこーん こーん とうもろこし コーン とうもろこし",
+  "ミックスベジタブル 1k":"みっくすべじたぶる ミックスベジタブル",
+  "かに屋がつくったカニクリームコロッケ 40g 20個入":"かにくりーむころっけ ころっけ かに 蟹 クリームコロッケ",
+  "富士.真アジフライ 60g 50個入":"あじふらい あじ 鯵 アジ",
+  "TO.白身魚フライ 60g×10個入":"しろみざかなふらい しろみふらい さかなふらい 白身フライ 魚フライ",
+  "ベスト.ハンバーグヴィアンドN 60g×20個入":"はんばーぐ ハンバーグ",
+  "N.(新)高級春巻 55g 20入":"はるまき 春巻き ハルマキ",
+  "E調理ジューシー肉シューマイ 15個入(240g)":"にくしゅうまい しゅうまい 焼売 シュウマイ シューマイ",
+  "大冷.ごちそうミートボール 1kg":"みーとぼーる ミートボール 肉団子",
+  "T.さっくりメンチカツ 80g 10個入":"めんちかつ メンチ",
+  "牛豚焼上げハンバーグ 110g 10個入":"はんばーぐ ぎゅうぶた ハンバーグ",
+  "TO.骨無し切身 秋鮭 60g×10切入":"あきさけ さけ しゃけ ほねなしきりみ 鮭 しゃけ",
+  "大冷.楽らく調味骨なしさば(生)味噌煮":"さばみそに さば みそに 鯖 サバ",
+  "神.サバ切身(骨無)真空パック 60g 10切入":"さばきりみ さば 鯖",
+  "玉ねぎみじん切り":"たまねぎみじんぎり たまねぎ 玉葱 たまねぎ みじん切り",
+  "青ねぎカット(小口)":"あおねぎ ねぎ こぐちねぎ 葱 ネギ 小口ねぎ",
+  "グリーンピース":"ぐりーんぴーす グリンピース",
+  "スナップえんどう":"すなっぷえんどう スナップエンドウ",
+  "花型にんじん":"はながたにんじん にんじん 人参 花形にんじん",
+  "大根おろし":"だいこんおろし だいこん だいこん",
+  "アスパラ":"あすぱら あすぱらがす アスパラガス",
+  "ねばとろオクラ":"ねばとろおくら おくら オクラ",
+  "国産鶏もも肉 2kg":"とりももにく とりもも ももにく 鳥もも 鶏モモ もも肉",
+  "冷凍鶏むね肉(国産) 2kg":"とりむねにく とりむね むねにく 鳥むね 鶏ムネ 胸肉 むね肉",
+  "国産プロ精米BG S-KM 10kg":"こめ おこめ せいまい 米 お米 白米",
+  "濃口しょうゆ":"こいくちしょうゆ しょうゆ こいくちしょうゆ 醤油 濃口醤油 こいくち",
+  "薄口しょうゆ":"うすくちしょうゆ しょうゆ 醤油 薄口醤油 うすくち",
+  "めんつゆ":"めんつゆ 麺つゆ",
+  "焼肉のタレ":"やきにくのたれ やきにく たれ 焼き肉のたれ 焼肉のたれ",
+  "酢":"す おす お酢",
+  "ケチャップ":"けちゃっぷ ケチャップ トマトケチャップ",
+  "ウスターソース":"うすたーそーす そーす ソース ウスター",
+  "マヨネーズ":"まよねーず まよ マヨ",
+  "おろしにんにく":"おろしにんにく にんにく ニンニク",
+  "おろししょうが":"おろししょうが しょうが 生姜 ショウガ",
+  "上白糖":"じょうはくとう さとう しろざとう 砂糖 白砂糖",
+  "三温糖":"さんおんとう さとう 砂糖",
+  "ツナフレーク":"つなふれーく つな ツナ ツナ缶",
+  "いりごま":"いりごま ごま 胡麻 ゴマ 炒りごま",
+  "片栗粉":"かたくりこ かたくり粉",
+  "みりん":"みりん 味醂 ミリン",
+  "箸(袋入り)":"はしふくろいり はし おはし わりばし 割り箸 割箸 お箸",
+  "箸(裸)":"はしはだか はし おはし わりばし 割り箸 割箸 お箸",
+  "ほんだし":"ほんだし だし 出汁 だしの素",
+  "バター":"ばたー バター",
+  "パセリ":"ぱせり パセリ",
+  "がらあじ":"がらあじ",
+  "タルタル":"たるたる たるたるそーす タルタルソース",
+  "ポ◯リー(要確認)":"ぽりー",
+};
+function yomiTokens(it){
+  const out=[];
+  if(it.yomi)String(it.yomi).split(/[\s\u3000,、]+/).forEach(t=>{if(t)out.push(t);});
+  const d=YOMI[it.name];
+  if(d)d.split(' ').forEach(t=>{if(t)out.push(t);});
+  return out;
+}
+/* ============ 検索マッチ（かな/カナ・全半角・音声のゆらぎを吸収） ============ */
+function normJa(v){
+  let t=String(v||'').toLowerCase();
+  try{t=t.normalize('NFKC');}catch(e){}
+  t=t.replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)); /* カタカナ→ひらがな */
+  return t.replace(/[\s\u3000・ー\-_（）()、。\.]/g,'');
+}
+function strictHit(it,q){
+  const n=normJa(it.name),nq=normJa(q);
+  if(!nq)return true;
+  if(n.indexOf(nq)>=0)return true;
+  if(it.code&&String(it.code).indexOf(q.trim())>=0)return true;
+  if(yomiTokens(it).some(t=>normJa(t).indexOf(nq)>=0))return true;
+  return false;
+}
+function looseHit(it,q){
+  /* 音声認識が別表記で返した時の保険：2文字以上が一致すれば拾う */
+  const nq=normJa(q);
+  if(nq.length<3)return false; /* 短すぎる語は誤ヒットするので拾わない */
+  if(!/[ぁ-ん一-龥]/.test(nq))return false; /* 数字・英字だけの時は拾わない */
+  const targets=[normJa(it.name)].concat(yomiTokens(it).map(normJa));
+  for(let i=0;i<=nq.length-3;i++){
+    const g=nq.substr(i,3);
+    if(targets.some(t=>t.indexOf(g)>=0))return true;
+  }
+  return false;
+}
+function filterByQuery(list,q){
+  if(!q||!q.trim())return {list:list,loose:false};
+  const strict=list.filter(i=>strictHit(i,q));
+  if(strict.length)return {list:strict,loose:false};
+  const loose=list.filter(i=>looseHit(i,q));
+  return {list:loose,loose:loose.length>0};
+}
+function showQNote(elId,q,res,total){
+  const el=$(elId);if(!el)return;
+  if(!q||!q.trim()){el.style.display='none';el.innerHTML='';return;}
+  el.style.display='flex';
+  const cap=res.loose?`「<b>${esc(q)}</b>」に近い品目 ${res.list.length}件`:`「<b>${esc(q)}</b>」 ${res.list.length}件`;
+  el.innerHTML=`<span>${cap}</span><button type="button" data-act="clearq" data-target="${elId}">✕ 検索をやめる</button>`;
+}
+function clearQuery(which){
+  if(which==='useNote'){useSearch='';$('useSearch').value='';renderUse();}
+  else{search='';$('searchInput').value='';renderStock();}
+}
 function renderChips(){
   const el=$('catChips'),list=['すべて',...cats];
   el.innerHTML=list.map(c=>{const cnt=c==='すべて'?items.length:items.filter(i=>i.category===c).length;
@@ -753,7 +898,8 @@ function renderStock(){
   const el=$('stockList');
   let list=items.slice();
   if(activeCat!=='すべて')list=list.filter(i=>i.category===activeCat);
-  if(search){const q=search.toLowerCase();list=list.filter(i=>(i.name||'').toLowerCase().includes(q)||(i.code||'').includes(search));}
+  const sres=filterByQuery(list,search);list=sres.list;
+  showQNote('stockNote',search,sres,items.length);
   /* 入力中に並びが動かないよう名前順で固定 */
   list.sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));
   if(!list.length){el.innerHTML=`<div class="empty">${items.length?'該当する品目がありません':'品目がまだありません。<br>右下の＋、または設定から始めましょう。'}</div>`;return;}
@@ -1208,10 +1354,11 @@ function openForm(id){
     $('f-code').value=it.code||'';
     $('f-step').value=it.step||'';
     $('f-note').value=it.note||'';
+    $('f-yomi').value=it.yomi||'';
     del.style.display='block';
   }else{
     $('formTitle').textContent='品目を追加';
-    ['f-id','f-name','f-quantity','f-unit','f-min','f-order','f-code','f-step','f-note','f-supplier'].forEach(i=>$(i).value='');
+    ['f-id','f-name','f-quantity','f-unit','f-min','f-order','f-code','f-step','f-note','f-yomi','f-supplier'].forEach(i=>$(i).value='');
     fillCategorySelect(activeCat!=='すべて'?activeCat:cats[0]);
     del.style.display='none';
   }
@@ -1234,6 +1381,7 @@ function saveItem(){
     code:$('f-code').value.trim(),
     step:sraw===''?null:(num(sraw)>0?num(sraw):null),
     note:$('f-note').value.trim(),
+    yomi:$('f-yomi').value.trim(),
     updatedAt:now()};
   let it;
   if(id){it=items.find(i=>i.id===id);Object.assign(it,data);}
@@ -1289,13 +1437,28 @@ function undoLastUse(){
   useLog=useLog.filter(x=>x.id!==u.id);removeUseFb(u.id);saveUse();
   saveLocal();toast(`「${u.name}」の使用を取り消しました`);
 }
+function renderUseChips(){
+  const el=$('useCatChips');if(!el)return;
+  const used=cats.filter(c=>items.some(i=>i.category===c));
+  const hasOther=items.some(i=>!cats.includes(i.category));
+  const list=['すべて'].concat(used).concat(hasOther?['未分類']:[]);
+  if(!list.some(c=>c===useCat))useCat='すべて';
+  el.innerHTML=list.map(c=>{
+    const cnt=c==='すべて'?items.length:(c==='未分類'?items.filter(i=>!cats.includes(i.category)).length:items.filter(i=>i.category===c).length);
+    return `<div class="chip ${useCat===c?'active':''}" data-act="ucat" data-cat="${esc(c)}">${esc(c)}${cnt?` (${cnt})`:''}</div>`;
+  }).join('');
+}
 function renderUse(){
   const el=$('useGrid');if(!el)return;
+  renderUseChips();
   const ur=$('useUndoRow');
   if(lastUse){ur.style.display='';ur.innerHTML=`<span>直前: ${esc(lastUse.name)} −${fmt(lastUse.qty)}${esc(lastUse.unit)}</span><button class="btn ghost sm" data-act="undouse">↩ 取り消す</button>`;}
   else ur.style.display='none';
   let list=items.slice();
-  if(useSearch){const q=useSearch.toLowerCase();list=list.filter(i=>(i.name||'').toLowerCase().includes(q));}
+  if(useCat==='未分類')list=list.filter(i=>!cats.includes(i.category));
+  else if(useCat!=='すべて')list=list.filter(i=>i.category===useCat);
+  const ures=filterByQuery(list,useSearch);list=ures.list;
+  showQNote('useNote',useSearch,ures,items.length);
   /* よく使う順（直近30日）→ 名前順 */
   list.sort((a,b)=>usageCount(b.id,30)-usageCount(a.id,30)||(a.name||'').localeCompare(b.name||'','ja'));
   if(!list.length){el.innerHTML='<div class="empty">該当する品目がありません</div>';return;}
@@ -1436,6 +1599,7 @@ function removeCat(c){
   if(items.some(i=>i.category===c)){toast('使用中のカテゴリは削除できません');return;}
   cats=cats.filter(x=>x!==c);saveCats();markDirty();
   if(activeCat===c)activeCat='すべて';
+  if(useCat===c)useCat='すべて';
   render();toast('削除しました');
 }
 
@@ -1509,6 +1673,7 @@ function showView(v){
   window.scrollTo(0,0);
 }
 function setCat(c){activeCat=c;renderChips();renderStock();}
+function setUseCat(c){useCat=c;renderUse();window.scrollTo(0,0);}
 
 /* ============ イベント（クリック委譲：onclick文字列埋め込みを廃止） ============ */
 document.addEventListener('click',e=>{
@@ -1517,6 +1682,8 @@ document.addEventListener('click',e=>{
   switch(act){
     case 'view': showView(el.dataset.view);break;
     case 'cat': setCat(el.dataset.cat);break;
+    case 'ucat': setUseCat(el.dataset.cat);break;
+    case 'clearq': clearQuery(el.dataset.target);break;
     case 'minus': adjust(id,-1);break;
     case 'plus': adjust(id,1);break;
     case 'qedit': openQtySheet(id);break;
@@ -1556,6 +1723,41 @@ document.addEventListener('change',e=>{
 });
 $('searchInput').addEventListener('input',e=>{search=e.target.value;renderStock();});
 $('useSearch').addEventListener('input',e=>{useSearch=e.target.value;renderUse();});
+/* ============ 音声検索（端末のブラウザ機能・無料／非対応端末では自動で非表示） ============ */
+(function initVoice(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return; /* 非対応端末ではマイクを出さない（キーボードの音声入力が使えます） */
+  let rec=null,activeBtn=null;
+  function stopRec(){if(rec){try{rec.stop();}catch(e){}}}
+  function setup(btnId,inputId,apply){
+    const btn=$(btnId);if(!btn)return;
+    btn.style.display='block';
+    btn.addEventListener('click',()=>{
+      if(activeBtn===btn){stopRec();return;}
+      stopRec();
+      rec=new SR();rec.lang='ja-JP';rec.interimResults=true;rec.maxAlternatives=1;rec.continuous=false;
+      activeBtn=btn;btn.classList.add('rec');btn.textContent='●';
+      rec.onresult=e=>{
+        let txt='';
+        for(let i=e.resultIndex;i<e.results.length;i++)txt+=e.results[i][0].transcript;
+        txt=txt.replace(/[。、\s]+$/,'');
+        $(inputId).value=txt;apply(txt);
+      };
+      rec.onerror=ev=>{
+        if(ev.error==='not-allowed'||ev.error==='service-not-allowed')toast('マイクが許可されていません。ブラウザの設定で許可してください');
+        else if(ev.error==='no-speech')toast('聞き取れませんでした。もう一度お試しください');
+        else toast('音声検索を使えませんでした');
+      };
+      rec.onend=()=>{btn.classList.remove('rec');btn.textContent='🎤';activeBtn=null;rec=null;};
+      try{rec.start();toast('お話しください…');}
+      catch(e){btn.classList.remove('rec');btn.textContent='🎤';activeBtn=null;}
+    });
+  }
+  setup('micStock','searchInput',t=>{search=t;renderStock();});
+  setup('micUse','useSearch',t=>{useSearch=t;renderUse();});
+  $('searchInput').classList.add('hasmic');
+  $('useSearch').classList.add('hasmic');
+})();
 $('shareCodeBtn').addEventListener('click',genShareCode);
 $('joinBtn').addEventListener('click',joinShare);
 function fillShopForm(){const s=shopInfo();$('shop-name').value=s.name;$('shop-addr').value=s.addr;$('shop-tel').value=s.tel;$('shop-fax').value=s.fax;}
@@ -1603,6 +1805,6 @@ $('c-ok').addEventListener('click',()=>{const cb=confirmCb;closeConfirm();if(cb)
 /* ============ 起動 ============ */
 loadAll();render();fillShopForm();autoResume();
 </script>
-<!-- v2.1 -->
+<!-- v3.1 -->
 </body>
 </html>

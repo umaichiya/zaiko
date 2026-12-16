@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f766e">
-<title>在庫管理・発注アプリ v3.3.1</title>
+<title>在庫管理・発注アプリ v3.3.2</title>
 <style>
   :root{
     --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --sub:#64748b;
@@ -296,7 +296,7 @@
       </div>
       <p style="margin-top:10px;">品目数: <b id="itemCount">0</b> ／ 残数未入力: <b id="unkCount">0</b> ／ 最終更新: <span id="lastUpdate">—</span></p>
     </div>
-    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.3.1</p>
+    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.3.2</p>
   </section>
 </main>
 <button class="fab" id="fab">＋</button>
@@ -473,6 +473,7 @@
     <div class="field"><label>メールアドレス</label><input id="l-email" type="email" autocomplete="username" inputmode="email"></div>
     <div class="field"><label>パスワード</label><input id="l-pass" type="password" autocomplete="current-password"></div>
     <p id="l-err" style="color:var(--warn);font-size:13px;min-height:1em;margin:4px 0 8px;"></p>
+    <p id="l-diag" style="color:var(--sub);font-size:11px;margin:0 0 8px;"></p>
     <div class="actions">
       <button class="btn primary" id="l-ok">ログイン</button>
     </div>
@@ -494,7 +495,7 @@
 
 <script>
 /* ================================================================
-   在庫管理・発注アプリ v3.3.1
+   在庫管理・発注アプリ v3.3.2
    v1からの主な変更点:
    - 棚卸しモード（1品ずつ順に数える／未入力のみモード）
    - 発注済み(入荷待ち)の記録と、納品時のワンタップ入荷登録
@@ -663,7 +664,7 @@ function markDirty(){if(!meta.settingsDirty){meta.settingsDirty=1;saveMeta();}}
 function saveLocal(){persist();render();}
 
 /* ============ Firebase 共有（ログイン必須・品目単位で同期） ============
-   v3.3 セキュリティ対応（v3.3.1: 一度ログインすれば次回から自動でログイン状態を保持）:
+   v3.3 セキュリティ対応（v3.3.2: ログイン状態を localStorage 優先で保存し、閉じても保持）:
    - Firebase Authentication（メール＋パスワード）でログインした人だけが読み書きできる前提
      （データベースのルールで「登録メンバーのみ許可」にする。database.rules.json 参照）
    - 読み書きが拒否されたら「共有中」ではなく「同期エラー」と表示する
@@ -702,12 +703,26 @@ function validDbUrl(u){
 function loadScript(src){
   return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
 }
+/* Firebase の部品（モジュール版）。ログイン状態の保存先を自分で指定できる版を使う */
+let FB=null;
 async function loadFbScripts(){
+  if(FB)return;
   const base='https://www.gstatic.com/firebasejs/9.23.0/';
-  if(!(window.firebase&&firebase.initializeApp))await loadScript(base+'firebase-app-compat.js');
-  if(!firebase.auth)await loadScript(base+'firebase-auth-compat.js');
-  if(!firebase.database)await loadScript(base+'firebase-database-compat.js');
+  const [A,U,D]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-database.js')]);
+  FB={A,U,D};
 }
+/* 以前と同じ書き方（ref.child().set() / on / off）で使えるようにする小さな変換 */
+function wrapRef(r){
+  let unsubs=[];
+  return {
+    child(k){return wrapRef(FB.D.child(r,k));},
+    set(v){return FB.D.set(r,v);},
+    remove(){return FB.D.remove(r);},
+    on(ev,cb,err){unsubs.push(FB.D.onValue(r,cb,e=>{if(err)err(e);}));},
+    off(){unsubs.forEach(u=>{try{u();}catch(e){}});unsubs=[];}
+  };
+}
+function hasSavedLogin(){try{return Object.keys(localStorage).some(k=>k.indexOf('firebase:authUser:')===0);}catch(e){return false;}}
 function fbErrMsg(e){
   const c=(e&&e.code)||'';
   if(/permission[_-]denied/i.test(c)||/permission/i.test((e&&e.message)||''))return '共有データの読み書きが拒否されました（権限がありません）。ログインし直すか、管理者にメンバー登録を確認してください。';
@@ -765,20 +780,22 @@ async function startSharing(cfg){
   if(fbAuthUnsub){try{fbAuthUnsub();}catch(e){}fbAuthUnsub=null;}
   /* 接続名を固定する（毎回ちがう名前だと、保存したログイン状態を見つけられず毎回ログインが必要になる） */
   const APP_NAME='zaiko';
-  if(fbApp){try{await fbApp.delete();}catch(e){}fbApp=null;}
-  const prev=(firebase.apps||[]).find(a=>a.name===APP_NAME);
-  if(prev){try{await prev.delete();}catch(e){}}
-  fbApp=firebase.initializeApp(cfg,APP_NAME);
-  fbAuth=firebase.auth(fbApp);
-  /* ログイン状態をこの端末に保存し、ログアウトするまで保持する */
-  try{await fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}catch(e){}
-  fbDb=firebase.database(fbApp);
+  if(fbApp){try{await FB.A.deleteApp(fbApp);}catch(e){}fbApp=null;}
+  const prev=FB.A.getApps().find(a=>a.name===APP_NAME);
+  if(prev){try{await FB.A.deleteApp(prev);}catch(e){}}
+  fbApp=FB.A.initializeApp(cfg,APP_NAME);
+  /* ログイン状態は localStorage を優先して保存する。
+     iPhone のホーム画面アプリでは、閉じると IndexedDB 側だけ消えることがあるため。
+     以前 IndexedDB に保存されたログインがあれば、自動で localStorage へ移される。 */
+  fbAuth=FB.U.initializeAuth(fbApp,{persistence:[FB.U.browserLocalPersistence,FB.U.indexedDBLocalPersistence]});
+  const rtdb=FB.D.getDatabase(fbApp);
+  fbDb={ref:p=>wrapRef(FB.D.ref(rtdb,p))};
   sharing=true; fbUser=null; fbSyncError=''; fbLoadFailed=false;
   updateSync();
   /* ログイン状態が分かるまで待ち、ログイン済みなら同期を始める */
   await new Promise(resolve=>{
     let first=true;
-    fbAuthUnsub=fbAuth.onAuthStateChanged(u=>{
+    fbAuthUnsub=FB.U.onAuthStateChanged(fbAuth,u=>{
       fbUser=u||null;
       if(fbUser){closeLogin();attachListeners();}
       else{detachListeners();openLogin();}
@@ -788,20 +805,25 @@ async function startSharing(cfg){
   });
 }
 /* ---- ログイン画面 ---- */
-function openLogin(){$('loginOverlay').classList.add('show');$('l-err').textContent='';}
+function openLogin(){
+  $('loginOverlay').classList.add('show');$('l-err').textContent='';
+  /* 原因調査用の小さな表示（どの画面で開いているか・ログインの保存があるか） */
+  const standalone=!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
+  const d=$('l-diag');if(d)d.textContent=`確認用: ${standalone?'ホーム画面':'ブラウザ'}／保存済みログイン ${hasSavedLogin()?'あり':'なし'}／v3.3.2`;
+}
 function closeLogin(){$('loginOverlay').classList.remove('show');$('l-pass').value='';}
 async function doLogin(){
   const email=$('l-email').value.trim(),pass=$('l-pass').value;
   if(!email||!pass){$('l-err').textContent='メールアドレスとパスワードを入力してください。';return;}
   if(!fbAuth){$('l-err').textContent='共有の設定が読み込まれていません。';return;}
   $('l-err').textContent='ログイン中…';
-  try{await fbAuth.signInWithEmailAndPassword(email,pass);toast('ログインしました');}
+  try{await FB.U.signInWithEmailAndPassword(fbAuth,email,pass);toast(hasSavedLogin()?'ログインしました（この端末に保存しました）':'ログインしました');}
   catch(e){$('l-err').textContent=fbErrMsg(e);}
 }
 async function doLogout(){
   if(!fbAuth)return;
   askConfirm('ログアウトしますか？\n再びログインするまで、共有データは見られなくなります。',async()=>{
-    try{await fbAuth.signOut();toast('ログアウトしました');}catch(e){toast('ログアウトできませんでした');}
+    try{await FB.U.signOut(fbAuth);toast('ログアウトしました');}catch(e){toast('ログアウトできませんでした');}
   },'ログアウト');
 }
 function leaveSharingFromLogin(){
@@ -1951,6 +1973,6 @@ $('c-ok').addEventListener('click',()=>{const cb=confirmCb;closeConfirm();if(cb)
 /* ============ 起動 ============ */
 loadAll();render();fillShopForm();autoResume();
 </script>
-<!-- v3.3.1 -->
+<!-- v3.3.2 -->
 </body>
 </html>

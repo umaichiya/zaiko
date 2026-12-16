@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f766e">
-<title>在庫管理・発注アプリ v3.3</title>
+<title>在庫管理・発注アプリ v3.3.1</title>
 <style>
   :root{
     --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --sub:#64748b;
@@ -296,7 +296,7 @@
       </div>
       <p style="margin-top:10px;">品目数: <b id="itemCount">0</b> ／ 残数未入力: <b id="unkCount">0</b> ／ 最終更新: <span id="lastUpdate">—</span></p>
     </div>
-    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.3</p>
+    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.3.1</p>
   </section>
 </main>
 <button class="fab" id="fab">＋</button>
@@ -494,7 +494,7 @@
 
 <script>
 /* ================================================================
-   在庫管理・発注アプリ v3.3
+   在庫管理・発注アプリ v3.3.1
    v1からの主な変更点:
    - 棚卸しモード（1品ずつ順に数える／未入力のみモード）
    - 発注済み(入荷待ち)の記録と、納品時のワンタップ入荷登録
@@ -663,7 +663,7 @@ function markDirty(){if(!meta.settingsDirty){meta.settingsDirty=1;saveMeta();}}
 function saveLocal(){persist();render();}
 
 /* ============ Firebase 共有（ログイン必須・品目単位で同期） ============
-   v3.3 セキュリティ対応:
+   v3.3 セキュリティ対応（v3.3.1: 一度ログインすれば次回から自動でログイン状態を保持）:
    - Firebase Authentication（メール＋パスワード）でログインした人だけが読み書きできる前提
      （データベースのルールで「登録メンバーのみ許可」にする。database.rules.json 参照）
    - 読み書きが拒否されたら「共有中」ではなく「同期エラー」と表示する
@@ -763,9 +763,15 @@ async function startSharing(cfg){
   await loadFbScripts();
   detachListeners();
   if(fbAuthUnsub){try{fbAuthUnsub();}catch(e){}fbAuthUnsub=null;}
-  if(fbApp){try{await fbApp.delete();}catch(e){}}
-  fbApp=firebase.initializeApp(cfg,'z'+Date.now());
+  /* 接続名を固定する（毎回ちがう名前だと、保存したログイン状態を見つけられず毎回ログインが必要になる） */
+  const APP_NAME='zaiko';
+  if(fbApp){try{await fbApp.delete();}catch(e){}fbApp=null;}
+  const prev=(firebase.apps||[]).find(a=>a.name===APP_NAME);
+  if(prev){try{await prev.delete();}catch(e){}}
+  fbApp=firebase.initializeApp(cfg,APP_NAME);
   fbAuth=firebase.auth(fbApp);
+  /* ログイン状態をこの端末に保存し、ログアウトするまで保持する */
+  try{await fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}catch(e){}
   fbDb=firebase.database(fbApp);
   sharing=true; fbUser=null; fbSyncError=''; fbLoadFailed=false;
   updateSync();
@@ -1945,6 +1951,6 @@ $('c-ok').addEventListener('click',()=>{const cb=confirmCb;closeConfirm();if(cb)
 /* ============ 起動 ============ */
 loadAll();render();fillShopForm();autoResume();
 </script>
-<!-- v3.3 -->
+<!-- v3.3.1 -->
 </body>
 </html>

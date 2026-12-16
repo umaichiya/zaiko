@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f766e">
-<title>在庫管理・発注アプリ v3.1</title>
+<title>在庫管理・発注アプリ v3.3</title>
 <style>
   :root{
     --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --sub:#64748b;
@@ -24,7 +24,7 @@
   header .title{font-size:17px; font-weight:700; display:flex; align-items:center; gap:8px;}
   header .sync{font-size:11px; opacity:.9; display:flex; align-items:center; gap:4px;}
   .dot{width:8px;height:8px;border-radius:50%;background:#94a3b8;display:inline-block;}
-  .dot.on{background:#4ade80;} .dot.local{background:#fbbf24;}
+  .dot.on{background:#4ade80;} .dot.local{background:#fbbf24;} .dot.err{background:#ef4444;}
   main{max-width:860px; margin:0 auto; padding:12px;}
   .banner{border-radius:12px; padding:12px 14px; margin-bottom:10px; display:flex; align-items:center; gap:10px; font-weight:600; font-size:14px;}
   .banner.warn{background:var(--warn-bg); border:1px solid #fecaca; color:var(--warn); cursor:pointer;}
@@ -248,11 +248,12 @@
         <summary>設定方法を見る（約15分・無料）</summary>
         <div class="hint" style="margin-top:8px;">
           1. <code>console.firebase.google.com</code> でプロジェクト作成<br>
-          2. 「Realtime Database」を作成（テストモードで開始）<br>
-          3. プロジェクト設定 → マイアプリ で「ウェブアプリ」を追加<br>
-          4. <code>firebaseConfig</code> の <code>{ }</code> の中身をコピーして下に貼付<br>
-          5. 「共有を有効化」を押す<br>
-          <b style="color:var(--warn)">⚠ 重要:</b> テストモードのDBはURLを知っていれば誰でも読み書きできます。本運用ではデータベースのルールで認証を設定してください（テストモードは30日で書込不可になります）。
+          2. 「Realtime Database」を作成（<b>ロックモード</b>で開始）<br>
+          3. 「Authentication」で「メール/パスワード」を有効にし、スタッフのアカウントを作成<br>
+          4. データベースのルールに「登録メンバーだけ読み書きできる」設定を入れる<br>
+          5. プロジェクト設定 → マイアプリ で「ウェブアプリ」を追加し、<code>firebaseConfig</code> の <code>{ }</code> の中身を下に貼付<br>
+          6. 「共有を有効化」を押し、スタッフのメールアドレスとパスワードでログイン<br>
+          <b style="color:var(--warn)">⚠ 重要:</b> 「テストモード」は、アドレスを知っていれば誰でも読み書きできる状態です。使わないでください。
         </div>
       </details>
       <div class="field" style="margin-top:12px;">
@@ -264,13 +265,22 @@
         <button class="btn ghost" id="fbOffBtn">解除</button>
       </div>
       <div class="hint" id="fbStatus" style="margin-top:8px;"></div>
+      <div class="banner warn" id="fbSyncErr" style="display:none;cursor:default;margin-top:8px;"></div>
+      <div id="fbAuthInfo" style="display:none;margin-top:10px;">
+        <p style="margin:0 0 8px;font-size:13px;" id="fbAuthText"></p>
+        <div style="display:flex;gap:8px;">
+          <button class="btn primary" style="flex:1" id="fbLoginBtn">ログイン</button>
+          <button class="btn ghost" style="flex:1" id="fbLogoutBtn">ログアウト</button>
+        </div>
+      </div>
     </div>
     <div class="settings-sec">
       <h3>2台目のスマホを追加（共有コード）</h3>
       <p>Firebaseの設定は<b>1台目だけ</b>でOKです。<br>
       ① 1台目で上の「共有を有効化」を済ませる → 「共有コードを発行」<br>
       ② コードをLINEなどで相手に送る<br>
-      ③ 2台目はコードを下に貼り付けて「参加」→ 同じ在庫がリアルタイムで見えます</p>
+      ③ 2台目はコードを下に貼り付けて「参加」→ その人のアカウントでログイン<br>
+      ※ 共有コードだけではデータは見られません。ログインが必要です。</p>
       <button class="btn primary block" id="shareCodeBtn">🔑 共有コードを発行（コピー）</button>
       <div class="field" style="margin-top:12px;">
         <label>受け取った共有コードを貼り付け</label>
@@ -286,7 +296,7 @@
       </div>
       <p style="margin-top:10px;">品目数: <b id="itemCount">0</b> ／ 残数未入力: <b id="unkCount">0</b> ／ 最終更新: <span id="lastUpdate">—</span></p>
     </div>
-    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.1</p>
+    <p style="text-align:center;color:var(--sub);font-size:12px;">在庫管理・発注アプリ v3.3</p>
   </section>
 </main>
 <button class="fab" id="fab">＋</button>
@@ -386,7 +396,7 @@
     <div class="field"><label>WEB注文URL（任意）</label><input id="s-web" placeholder="https://…" autocomplete="off"></div>
     <div class="field"><label>WEBログインコード（任意）</label><input id="s-login" inputmode="numeric" placeholder="例：3887" autocomplete="off"><div class="hint">発注画面に「🔑 コード」ボタンで表示・コピーできます</div></div>
     <div class="row2">
-      <div class="field"><label>FAX番号（任意）</label><input id="s-fax" inputmode="tel" placeholder="05037373887" autocomplete="off"></div>
+      <div class="field"><label>FAX番号（任意）</label><input id="s-fax" inputmode="tel" placeholder="0501234XXXX" autocomplete="off"></div>
       <div class="field"><label>TEL（任意）</label><input id="s-tel" inputmode="tel" placeholder="0888…" autocomplete="off"></div>
     </div>
     <div class="field">
@@ -456,6 +466,19 @@
 </div>
 
 <!-- ============ 確認ダイアログ ============ -->
+<div class="overlay" id="loginOverlay">
+  <div class="sheet">
+    <h2>🔒 ログインしてください</h2>
+    <p style="font-size:13px;line-height:1.7;margin:0 0 12px;color:var(--sub);">共有中の在庫データを見るには、スタッフ用のアカウントでログインしてください。<br>アカウントは管理者が発行します。</p>
+    <div class="field"><label>メールアドレス</label><input id="l-email" type="email" autocomplete="username" inputmode="email"></div>
+    <div class="field"><label>パスワード</label><input id="l-pass" type="password" autocomplete="current-password"></div>
+    <p id="l-err" style="color:var(--warn);font-size:13px;min-height:1em;margin:4px 0 8px;"></p>
+    <div class="actions">
+      <button class="btn primary" id="l-ok">ログイン</button>
+    </div>
+    <button class="btn ghost block" style="margin-top:12px;font-size:13px;" id="l-leave">この端末の共有をやめる</button>
+  </div>
+</div>
 <div class="overlay" id="confirmOverlay">
   <div class="sheet">
     <h2 id="c-title">確認</h2>
@@ -471,7 +494,7 @@
 
 <script>
 /* ================================================================
-   在庫管理・発注アプリ v3.1
+   在庫管理・発注アプリ v3.3
    v1からの主な変更点:
    - 棚卸しモード（1品ずつ順に数える／未入力のみモード）
    - 発注済み(入荷待ち)の記録と、納品時のワンタップ入荷登録
@@ -487,8 +510,8 @@
 /* ============ 初期データ（2026-07-13時点の実リスト） ============ */
 const INIT = {
   suppliers: {
-    "タカビシ食品": {"fax":"05037373887","web":"https://once-store.xorder.jp/home?order_sheet_disposable_hash=2f11edaed4aff9e57e0de4000fbcae3610c28f486740e29dc057f524445b57cd","loginCode":"3887","tel":"0888835212","note":"クロスオーダー（FAXまたはWEB注文）","deliveryDays":[2,5],"leadDays":1},
-    "高知食糧株式会社": {"fax":"05037374076","web":"https://once-store.xorder.jp/home?order_sheet_disposable_hash=2f11edaed4aff9e57e0de4000fbcae3610c28f486740e29dc057f524445b57cd","loginCode":"4067","tel":"0888405000","note":"担当:野中大輔／前日注文・配達日指定なし（クロスオーダー）","deliveryDays":[],"leadDays":1},
+    "タカビシ食品": {"fax":"","web":"","loginCode":"","tel":"0888835212","note":"クロスオーダー（FAXまたはWEB注文）","deliveryDays":[2,5],"leadDays":1},
+    "高知食糧株式会社": {"fax":"","web":"","loginCode":"","tel":"0888405000","note":"前日注文・配達日指定なし（クロスオーダー）","deliveryDays":[],"leadDays":1},
     "HAMAYA": {"fax":"","web":"","tel":"","note":"木曜発注・金曜納品／FAX番号は要登録","deliveryDays":[5],"leadDays":1}
   },
   items: [
@@ -590,6 +613,8 @@ function isUnset(v){return v===null||v===undefined||v==='';}
 function num(v){const n=parseFloat(v);return isNaN(n)?0:Math.round(n*100)/100;}
 function fmt(n){if(isUnset(n))return'—';n=Number(n)||0;return Number.isInteger(n)?n:n.toFixed(2).replace(/\.?0+$/,'');}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+/* http(s) 以外のリンク（javascript: など）は開かない */
+function safeUrl(u){try{const x=new URL(String(u||'').trim());return (x.protocol==='https:'||x.protocol==='http:')?x.href:'';}catch(e){return '';}}
 function clean(o){return JSON.parse(JSON.stringify(o));}
 function shortDate(iso){const d=new Date(iso);return (d.getMonth()+1)+'/'+d.getDate();}
 let toastT;
@@ -637,38 +662,79 @@ function saveMeta(){localStorage.setItem(LS_META,JSON.stringify(meta));}
 function markDirty(){if(!meta.settingsDirty){meta.settingsDirty=1;saveMeta();}}
 function saveLocal(){persist();render();}
 
-/* ============ Firebase 共有（品目単位で同期） ============ */
-function pushItemFb(it){if(sharing&&fbItemsRef)fbItemsRef.child(it.id).set(clean(it));}
-function removeItemFb(id){if(sharing&&fbItemsRef)fbItemsRef.child(id).remove();}
-function pushAllItemsFb(){if(!sharing||!fbItemsRef)return;const o={};items.forEach(i=>{if(i&&i.id)o[i.id]=i;});fbItemsRef.set(clean(o));}
-function pushSupFb(){if(sharing&&fbSupRef)fbSupRef.set(clean(suppliers));}
-function pushUseFb(entry){if(sharing&&fbUseRef)fbUseRef.child(entry.id).set(clean(entry));}
-function removeUseFb(id){if(sharing&&fbUseRef)fbUseRef.child(id).remove();}
-function pushAllUseFb(){if(!sharing||!fbUseRef)return;const o={};useLog.forEach(u=>{if(u&&u.id)o[u.id]=u;});fbUseRef.set(clean(o));}
+/* ============ Firebase 共有（ログイン必須・品目単位で同期） ============
+   v3.3 セキュリティ対応:
+   - Firebase Authentication（メール＋パスワード）でログインした人だけが読み書きできる前提
+     （データベースのルールで「登録メンバーのみ許可」にする。database.rules.json 参照）
+   - 読み書きが拒否されたら「共有中」ではなく「同期エラー」と表示する
+   - 通信が切れていれば「オフライン」と表示する
+   - ログインしていない間は、共有データを編集できないようにする（ログイン画面を表示） */
+let fbLoadFailed=false,fbAuth=null,fbUser=null,fbConnRef=null,fbConnected=false,fbSyncError='',fbAuthUnsub=null,fbListening=false;
+function canSync(){return sharing&&fbUser&&fbListening&&fbItemsRef;}
+function fbWrite(p){if(p&&typeof p.catch==='function')p.catch(onFbError);}
+function pushItemFb(it){if(canSync())fbWrite(fbItemsRef.child(it.id).set(clean(it)));}
+function removeItemFb(id){if(canSync())fbWrite(fbItemsRef.child(id).remove());}
+function pushAllItemsFb(){if(!canSync())return;const o={};items.forEach(i=>{if(i&&i.id)o[i.id]=i;});fbWrite(fbItemsRef.set(clean(o)));}
+function pushSupFb(){if(canSync())fbWrite(fbSupRef.set(clean(suppliers)));}
+function pushUseFb(entry){if(canSync()&&fbUseRef)fbWrite(fbUseRef.child(entry.id).set(clean(entry)));}
+function removeUseFb(id){if(canSync()&&fbUseRef)fbWrite(fbUseRef.child(id).remove());}
+function pushAllUseFb(){if(!canSync()||!fbUseRef)return;const o={};useLog.forEach(u=>{if(u&&u.id)o[u.id]=u;});fbWrite(fbUseRef.set(clean(o)));}
+function pushSupFbForce(){if(canSync())fbWrite(fbSupRef.set(clean(suppliers)));}
 function parseConfig(raw){
   raw=(raw||'').trim(); if(!raw)return null;
   try{
     if(!raw.startsWith('{'))raw='{'+raw+'}';
     let j=raw.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*}/g,'}');
-    return JSON.parse(j);
+    return pickConfig(JSON.parse(j));
   }catch(e){return null;}
 }
-function loadFbScripts(){
-  return new Promise((res,rej)=>{
-    if(window.firebase&&firebase.database)return res();
-    const a=document.createElement('script');
-    a.src='https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js';
-    a.onload=()=>{const b=document.createElement('script');b.src='https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js';b.onload=res;b.onerror=rej;document.head.appendChild(b);};
-    a.onerror=rej; document.head.appendChild(a);
-  });
+/* 接続設定のうち必要な項目だけを、文字列として取り出す（余計な値を保存・共有しない） */
+function pickConfig(c){
+  if(!c||typeof c!=='object')return null;
+  const o={};
+  ['apiKey','authDomain','databaseURL','projectId','storageBucket','messagingSenderId','appId'].forEach(k=>{if(typeof c[k]==='string'&&c[k])o[k]=c[k];});
+  return o;
 }
-async function startSharing(cfg){
-  await loadFbScripts();
-  if(fbApp){try{fbApp.delete();}catch(e){}}
-  fbApp=firebase.initializeApp(cfg,'z'+Date.now());
-  fbDb=firebase.database(fbApp);
-  fbItemsRef=fbDb.ref('inventory'); fbSupRef=fbDb.ref('suppliers');
+/* databaseURL が Firebase の正規のアドレスかを確認（偽の接続先へ誘導されるのを防ぐ） */
+function validDbUrl(u){
+  try{const x=new URL(u);return x.protocol==='https:'&&/(\.firebaseio\.com|\.firebasedatabase\.app)$/.test(x.hostname);}catch(e){return false;}
+}
+function loadScript(src){
+  return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
+}
+async function loadFbScripts(){
+  const base='https://www.gstatic.com/firebasejs/9.23.0/';
+  if(!(window.firebase&&firebase.initializeApp))await loadScript(base+'firebase-app-compat.js');
+  if(!firebase.auth)await loadScript(base+'firebase-auth-compat.js');
+  if(!firebase.database)await loadScript(base+'firebase-database-compat.js');
+}
+function fbErrMsg(e){
+  const c=(e&&e.code)||'';
+  if(/permission[_-]denied/i.test(c)||/permission/i.test((e&&e.message)||''))return '共有データの読み書きが拒否されました（権限がありません）。ログインし直すか、管理者にメンバー登録を確認してください。';
+  if(c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-credential'||c==='auth/invalid-login-credentials'||c==='auth/invalid-email')return 'メールアドレスまたはパスワードが違います。';
+  if(c==='auth/too-many-requests')return 'ログインの試行回数が多すぎます。しばらく待ってからお試しください。';
+  if(c==='auth/network-request-failed')return 'ネットに接続できません。電波の良い場所でお試しください。';
+  if(c==='auth/operation-not-allowed')return 'Firebase側でメール/パスワードのログインが有効になっていません。管理者に連絡してください。';
+  return '同期でエラーが起きました（'+(c||'不明')+'）。';
+}
+function onFbError(e){
+  fbSyncError=fbErrMsg(e);
+  updateSync();
+  toast('⚠ 同期エラー：設定画面をご確認ください');
+}
+function detachListeners(){
+  [fbItemsRef,fbSupRef,fbUseRef,fbConnRef].forEach(r=>{if(r){try{r.off();}catch(e){}}});
+  fbItemsRef=null;fbSupRef=null;fbUseRef=null;fbConnRef=null;fbListening=false;fbConnected=false;
+}
+function attachListeners(){
+  detachListeners();
+  fbSyncError='';
+  fbItemsRef=fbDb.ref('inventory'); fbSupRef=fbDb.ref('suppliers'); fbUseRef=fbDb.ref('usage');
+  fbListening=true;
+  fbConnRef=fbDb.ref('.info/connected');
+  fbConnRef.on('value',s=>{fbConnected=!!s.val();updateSync();});
   fbItemsRef.on('value',s=>{
+    fbSyncError='';updateSync();
     const v=s.val();
     if(v){
       const wasArray=Array.isArray(v);
@@ -677,39 +743,104 @@ async function startSharing(cfg){
       render();
       if(wasArray)pushAllItemsFb(); /* 旧形式→品目別形式へ移行 */
     }else if(items.length){pushAllItemsFb();}
-  });
+  },onFbError);
   fbSupRef.on('value',s=>{
     const v=s.val();
     if(v){suppliers=v;localStorage.setItem(LS_SUP,JSON.stringify(suppliers));render();}
     else if(Object.keys(suppliers).length){pushSupFbForce();}
-  });
-  fbUseRef=fbDb.ref('usage');
+  },onFbError);
   fbUseRef.on('value',s=>{
     const v=s.val();
     if(v){useLog=Object.values(v).sort((a,b)=>(b.date||'').localeCompare(a.date||''));saveUse();render();}
     else if(useLog.length){pushAllUseFb();}
-  });
-  sharing=true; setSync(true);
+  },onFbError);
+  updateSync();
 }
-function pushSupFbForce(){if(fbSupRef)fbSupRef.set(clean(suppliers));}
+async function startSharing(cfg){
+  cfg=pickConfig(cfg);
+  if(!cfg||!cfg.apiKey||!cfg.databaseURL)throw new Error('config');
+  if(!validDbUrl(cfg.databaseURL))throw new Error('dburl');
+  await loadFbScripts();
+  detachListeners();
+  if(fbAuthUnsub){try{fbAuthUnsub();}catch(e){}fbAuthUnsub=null;}
+  if(fbApp){try{await fbApp.delete();}catch(e){}}
+  fbApp=firebase.initializeApp(cfg,'z'+Date.now());
+  fbAuth=firebase.auth(fbApp);
+  fbDb=firebase.database(fbApp);
+  sharing=true; fbUser=null; fbSyncError=''; fbLoadFailed=false;
+  updateSync();
+  /* ログイン状態が分かるまで待ち、ログイン済みなら同期を始める */
+  await new Promise(resolve=>{
+    let first=true;
+    fbAuthUnsub=fbAuth.onAuthStateChanged(u=>{
+      fbUser=u||null;
+      if(fbUser){closeLogin();attachListeners();}
+      else{detachListeners();openLogin();}
+      updateSync();
+      if(first){first=false;resolve();}
+    });
+  });
+}
+/* ---- ログイン画面 ---- */
+function openLogin(){$('loginOverlay').classList.add('show');$('l-err').textContent='';}
+function closeLogin(){$('loginOverlay').classList.remove('show');$('l-pass').value='';}
+async function doLogin(){
+  const email=$('l-email').value.trim(),pass=$('l-pass').value;
+  if(!email||!pass){$('l-err').textContent='メールアドレスとパスワードを入力してください。';return;}
+  if(!fbAuth){$('l-err').textContent='共有の設定が読み込まれていません。';return;}
+  $('l-err').textContent='ログイン中…';
+  try{await fbAuth.signInWithEmailAndPassword(email,pass);toast('ログインしました');}
+  catch(e){$('l-err').textContent=fbErrMsg(e);}
+}
+async function doLogout(){
+  if(!fbAuth)return;
+  askConfirm('ログアウトしますか？\n再びログインするまで、共有データは見られなくなります。',async()=>{
+    try{await fbAuth.signOut();toast('ログアウトしました');}catch(e){toast('ログアウトできませんでした');}
+  },'ログアウト');
+}
+function leaveSharingFromLogin(){
+  askConfirm('この端末の共有をやめて「この端末だけに保存」に戻しますか？\n（共有データは消えません。あとで共有設定をやり直せます）',()=>{closeLogin();disableSharing();},'共有をやめる');
+}
 async function enableSharing(){
   const cfg=parseConfig($('fbConfig').value), st=$('fbStatus');
   if(!cfg||!cfg.apiKey){st.style.color='var(--warn)';st.textContent='設定を読み取れませんでした。{ } の中身を丸ごと貼り付けてください。';return;}
   if(!cfg.databaseURL){st.style.color='var(--warn)';st.textContent='databaseURL が見つかりません。Realtime Database を作成してください。';return;}
+  if(!validDbUrl(cfg.databaseURL)){st.style.color='var(--warn)';st.textContent='databaseURL が Firebase のアドレスではありません。設定内容をご確認ください。';return;}
   try{st.style.color='var(--sub)';st.textContent='接続中…';await startSharing(cfg);localStorage.setItem(LS_FB,JSON.stringify(cfg));
-    st.style.color='var(--ok)';st.textContent='✓ 共有が有効になりました。全端末で同じ設定を貼ると同期します。';toast('共有を有効化しました');}
+    st.style.color='var(--ok)';st.textContent=fbUser?'✓ 共有の設定を保存しました。':'✓ 設定を保存しました。続けてログインしてください。';}
   catch(e){st.style.color='var(--warn)';st.textContent='接続に失敗しました。設定内容とネット接続をご確認ください。';}
 }
 function disableSharing(){
-  if(fbItemsRef)fbItemsRef.off(); if(fbSupRef)fbSupRef.off(); if(fbUseRef)fbUseRef.off();
-  sharing=false;fbItemsRef=null;fbSupRef=null;fbUseRef=null;localStorage.removeItem(LS_FB);setSync(false);
+  detachListeners();
+  if(fbAuthUnsub){try{fbAuthUnsub();}catch(e){}fbAuthUnsub=null;}
+  sharing=false;fbUser=null;fbSyncError='';localStorage.removeItem(LS_FB);updateSync();
   const st=$('fbStatus');st.style.color='var(--sub)';st.textContent='共有を解除しました（この端末のみに保存）。';toast('共有を解除しました');
 }
-function setSync(on){const d=$('syncDot'),l=$('syncLabel');
-  if(on){d.className='dot on';l.textContent='共有中';}else{d.className='dot local';l.textContent='この端末に保存';}}
+/* 画面右上の状態表示 */
+function updateSync(){
+  const d=$('syncDot'),l=$('syncLabel');
+  if(!sharing&&fbLoadFailed){d.className='dot err';l.textContent='共有に接続できません';}
+  else if(!sharing){d.className='dot local';l.textContent='この端末に保存';}
+  else if(!fbUser){d.className='dot err';l.textContent='ログインが必要';}
+  else if(fbSyncError){d.className='dot err';l.textContent='同期エラー';}
+  else if(!fbConnected){d.className='dot local';l.textContent='オフライン（後で送信）';}
+  else{d.className='dot on';l.textContent='共有中';}
+  renderSettingsAuth();
+  const se=$('fbSyncErr');
+  if(se){if(sharing&&fbSyncError){se.style.display='';se.textContent='⚠ '+fbSyncError;}else{se.style.display='none';se.textContent='';}}
+}
+function setSync(){updateSync();}
+function renderSettingsAuth(){
+  const el=$('fbAuthInfo');if(!el)return;
+  if(!sharing){el.style.display='none';return;}
+  el.style.display='';
+  $('fbAuthText').textContent=fbUser?('ログイン中: '+(fbUser.email||'')):'ログインしていません';
+  $('fbLogoutBtn').style.display=fbUser?'':'none';
+  $('fbLoginBtn').style.display=fbUser?'none':'';
+}
 async function autoResume(){
   const saved=localStorage.getItem(LS_FB);
-  if(saved){try{const c=JSON.parse(saved);await startSharing(c);$('fbConfig').value=JSON.stringify(c,null,1).replace(/^{\n|\n}$/g,'');}catch(e){setSync(false);}}
+  if(saved){try{const c=pickConfig(JSON.parse(saved));$('fbConfig').value=JSON.stringify(c,null,1).replace(/^{\n|\n}$/g,'');await startSharing(c);}catch(e){fbLoadFailed=true;updateSync();toast('⚠ 共有に接続できません。ネット接続を確認して再読み込みしてください');}}
 }
 
 /* ============ 状態・集計 ============ */
@@ -1034,7 +1165,7 @@ function renderOrder(){
     const gi=orderGroupsArr.length;
     orderGroupsArr.push({sup,info,items:g});
     let btns='';
-    if(info.web)btns+=`<a class="btn primary sm" href="${esc(info.web)}" target="_blank" rel="noopener">🌐 WEB注文</a>`;
+    if(safeUrl(info.web))btns+=`<a class="btn primary sm" href="${esc(safeUrl(info.web))}" target="_blank" rel="noopener noreferrer">🌐 WEB注文</a>`;
     if(info.loginCode)btns+=`<button class="btn ghost sm" data-act="logincode" data-code="${esc(info.loginCode)}">🔑 コード ${esc(info.loginCode)}</button>`;
     if(info.tel)btns+=`<a class="btn ghost sm" href="tel:${esc(info.tel)}">📞</a>`;
     if(info.fax)btns+=`<span class="btn ghost sm" style="cursor:default">FAX ${esc(info.fax)}</span>`;
@@ -1320,7 +1451,9 @@ function saveSupplier(){
   const orig=$('s-orig').value;
   if(orig&&orig!==name){delete suppliers[orig];items.forEach(it=>{if(it.supplier===orig){it.supplier=name;pushItemFb(it);}});}
   const leadRaw=$('s-lead').value.trim();
-  suppliers[name]={web:$('s-web').value.trim(),loginCode:$('s-login').value.trim(),fax:$('s-fax').value.trim(),tel:$('s-tel').value.trim(),note:$('s-note').value.trim(),
+  const webRaw=$('s-web').value.trim();
+  if(webRaw&&!safeUrl(webRaw)){toast('WEB注文URLは https:// で始まるアドレスを入力してください');return;}
+  suppliers[name]={web:webRaw,loginCode:$('s-login').value.trim(),fax:$('s-fax').value.trim(),tel:$('s-tel').value.trim(),note:$('s-note').value.trim(),
     deliveryDays:Array.from(supDaysSel).sort(),leadDays:leadRaw===''?1:Math.max(0,parseInt(leadRaw)||0)};
   markDirty();pushSupFb();saveLocal();closeSupplier();toast('保存しました');
 }
@@ -1483,7 +1616,7 @@ function renderUseLog(){
 function genShareCode(){
   const saved=localStorage.getItem(LS_FB);
   if(!saved||!sharing){toast('先にこの端末で「共有を有効化」してください');return;}
-  const code='ZAIKO1.'+btoa(unescape(encodeURIComponent(saved)));
+  const code='ZAIKO1.'+btoa(unescape(encodeURIComponent(JSON.stringify(pickConfig(JSON.parse(saved))))));
   copyText(code).then(()=>toast('共有コードをコピーしました。LINEなどで送ってください'))
     .catch(()=>{$('joinCode').value=code;toast('コピーできないためコードを下の欄に表示しました');});
 }
@@ -1492,12 +1625,12 @@ async function joinShare(){
   if(!raw){toast('共有コードを貼り付けてください');return;}
   try{
     const b=raw.startsWith('ZAIKO1.')?raw.slice(7):raw;
-    const cfg=JSON.parse(decodeURIComponent(escape(atob(b))));
-    if(!cfg.apiKey||!cfg.databaseURL)throw 0;
+    const cfg=pickConfig(JSON.parse(decodeURIComponent(escape(atob(b)))));
+    if(!cfg||!cfg.apiKey||!cfg.databaseURL||!validDbUrl(cfg.databaseURL))throw 0;
     toast('接続中…');
     await startSharing(cfg);
     localStorage.setItem(LS_FB,JSON.stringify(cfg));
-    $('joinCode').value='';render();toast('共有に参加しました ✓');
+    $('joinCode').value='';render();toast(fbUser?'共有に参加しました ✓':'参加の設定をしました。ログインしてください');
   }catch(e){toast('コードを読み取れませんでした。全体をコピーできているか確認してください');}
 }
 /* 在庫数の入力シート（promptの置き換え） */
@@ -1645,8 +1778,10 @@ function pasteRestore(){
   restoreFromText(t,()=>toast('内容を読み取れませんでした。全文が貼れているか確認を'));
 }
 function restoreInit(){
-  askConfirm('初期リスト（タカビシ食品・高知食糧・HAMAYA の全品目）で現在のデータを置き換えます。よろしいですか？',()=>{
-    items=clean(INIT.items);suppliers=clean(INIT.suppliers);
+  askConfirm('初期リスト（タカビシ食品・高知食糧・HAMAYA の全品目）で現在の品目と在庫数を置き換えます（登録済みの仕入先情報は残ります）。よろしいですか？',()=>{
+    items=clean(INIT.items);
+    /* 登録済みの仕入先情報（URL・コード・FAX等）は消さずに残す */
+    suppliers={...clean(INIT.suppliers),...suppliers};
     pushAllItemsFb();pushSupFb();saveLocal();toast('初期リストを復元しました');
   },'復元する');
 }
@@ -1783,6 +1918,11 @@ $('restoreBtn').addEventListener('click',restoreInit);
 $('clearBtn').addEventListener('click',clearAll);
 $('fbOnBtn').addEventListener('click',enableSharing);
 $('fbOffBtn').addEventListener('click',disableSharing);
+$('fbLoginBtn').addEventListener('click',openLogin);
+$('fbLogoutBtn').addEventListener('click',doLogout);
+$('l-ok').addEventListener('click',doLogin);
+$('l-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
+$('l-leave').addEventListener('click',leaveSharingFromLogin);
 $('q-unset').addEventListener('click',()=>saveQty(true));
 $('q-cancel').addEventListener('click',closeQty);
 $('q-save').addEventListener('click',()=>saveQty(false));
@@ -1805,6 +1945,6 @@ $('c-ok').addEventListener('click',()=>{const cb=confirmCb;closeConfirm();if(cb)
 /* ============ 起動 ============ */
 loadAll();render();fillShopForm();autoResume();
 </script>
-<!-- v3.1 -->
+<!-- v3.3 -->
 </body>
 </html>
